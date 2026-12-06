@@ -13,12 +13,26 @@
    ========================================================= */
 
 const ONGLETS_COACH = [
-  ["c-semaine", "📅 Semaine"], ["c-forme", "💪 Forme"], ["c-equipe", "👥 Équipe"],
+  ["c-aujourdhui", "☀️ Aujourd'hui"], ["c-semaine", "📅 Semaine"], ["c-forme", "💪 Forme"], ["c-equipe", "👥 Équipe"],
   ["c-classements", "🏆 Classements"], ["c-pelz", "🏌️ Pelz"], ["c-matchs", "⚔️ Matchs"], ["c-prepa", "🏋️ Prépa"],
   ["c-joueur", "👤 Joueur"], ["c-distances", "🎯 Distances"], ["c-verifier", "⚠️ À vérifier"],
-  ["c-calendrier", "🗓️ Calendrier"], ["c-gestion", "⚙️ Gestion"],
+  ["c-calendrier", "🗓️ Calendrier"], ["c-gestion", "⚙️ Défis et rapports"],
 ];
-let ongletCoach = "c-semaine";     // onglet ouvert dans l'espace coachs
+// Réorganisation (maquette du 06/12/2026, après l'analyse « à la place d'un coach ») :
+// 5 entrées dans la barre au lieu de 12 onglets ; les anciens onglets deviennent des
+// sous-onglets en haut de la page de leur entrée. Chaque entrée répond à une question :
+// Aujourd'hui (qu'est-ce qui demande mon attention ?), Groupe (où en est le groupe ?),
+// Joueur (où en est ce joueur ?), Physique (forme, charge, prépa, mesures), Gestion.
+const SECTIONS_COACH = [
+  ["c-aujourdhui", "☀️ Aujourd'hui", ["c-aujourdhui"]],
+  ["s-groupe", "👥 Groupe", ["c-semaine", "c-equipe", "c-classements", "c-pelz", "c-matchs", "c-distances"]],
+  ["s-joueur", "👤 Joueur", ["c-joueur"]],
+  ["s-physique", "💪 Physique", ["c-forme", "c-prepa"]],
+  ["s-gestion", "⚙️ Gestion", ["c-verifier", "c-calendrier", "c-gestion"]],
+];
+const sectionDe = (id) => SECTIONS_COACH.find(([, , vues]) => vues.includes(id)) || SECTIONS_COACH[0];
+const dernierSousOnglet = {};      // entrée → dernier sous-onglet ouvert (retrouvé en revenant)
+let ongletCoach = "c-aujourdhui";     // onglet ouvert dans l'espace coachs
 let metriqueEquipe = "m30";        // Équipe : moyenne 30 j / année / record / nombre
 let categorieCoach = "Putting";    // Équipe et Classements : catégorie affichée
 let decalageSemaine = 0;           // Semaine et Pelz : 0 = cette semaine, 1 = la précédente…
@@ -61,14 +75,42 @@ const boutonJoueur = (j) => `<button type="button" class="lien-bouton lien-joueu
 
 /* --- Navigation entre les onglets du coach --- */
 function ongletsCoach() {
-  // contenuOnglet (app.js) : icône fine + nom court
-  return ONGLETS_COACH.map(([id, nom]) => `<button type="button" class="onglet ${ongletCoach === id ? "actif" : ""}" data-a="coach-onglet" data-onglet="${id}" aria-pressed="${ongletCoach === id}">${contenuOnglet(id, nom)}</button>`).join("")
+  // contenuOnglet (app.js) : icône fine + nom court ; une entrée par section
+  const active = sectionDe(ongletCoach)[0];
+  return SECTIONS_COACH.map(([id, nom]) => `<button type="button" class="onglet ${active === id ? "actif" : ""}" data-a="coach-section" data-section="${id}" aria-pressed="${active === id}">${contenuOnglet(id, nom)}</button>`).join("")
     + `<button type="button" class="onglet" data-a="vue" data-vue="seance">${contenuOnglet("retour", "← Retour")}</button>`;
+}
+// Sous-onglets en haut de la page (seulement pour les entrées qui en ont plusieurs)
+function sousOngletsCoach() {
+  const vues = sectionDe(ongletCoach)[2];
+  if (vues.length < 2) return "";
+  return `<nav class="filtres sous-onglets" aria-label="Rubriques">${vues.map((id) => {
+    const nom = (ONGLETS_COACH.find(([o]) => o === id) || [, id])[1];
+    return `<button type="button" class="filtre ${ongletCoach === id ? "actif" : ""}" data-a="coach-onglet" data-onglet="${id}" aria-pressed="${ongletCoach === id}">${echapper(nom)}</button>`;
+  }).join("")}</nav>`;
 }
 
 // Actions de l'interface coach (renvoie true si l'action a été traitée ici)
 function actionInterfaceCoach(a, bouton) {
-  if (a === "coach-onglet") { ongletCoach = bouton.dataset.onglet; afficherVue(); window.scrollTo(0, 0); return true; }
+  if (a === "coach-section") {
+    const sec = SECTIONS_COACH.find(([id]) => id === bouton.dataset.section) || SECTIONS_COACH[0];
+    ongletCoach = dernierSousOnglet[sec[0]] || sec[2][0];
+    afficherVue(); window.scrollTo(0, 0); return true;
+  }
+  if (a === "coach-onglet") { ongletCoach = bouton.dataset.onglet; dernierSousOnglet[sectionDe(ongletCoach)[0]] = ongletCoach; afficherVue(); window.scrollTo(0, 0); return true; }
+  if (a === "coach-voir-hier") {   // ☀️ Aujourd'hui → jour par jour d'hier
+    modeSemaine = "jour"; jourCoach = dateEnTexte(ajouterJours(new Date(), -1)); filtreJour = "tout"; decalageSemaine = 0;
+    ongletCoach = "c-semaine"; dernierSousOnglet["s-groupe"] = ongletCoach; afficherVue(); window.scrollTo(0, 0); return true;
+  }
+  if (a === "coach-voir-prepa") {   // fiche du joueur → détail de sa prépa et de ses mesures (prepa.js)
+    joueurPrepaCoach = bouton.dataset.uid; ongletCoach = "c-prepa"; dernierSousOnglet["s-physique"] = ongletCoach;
+    afficherVue(); window.scrollTo(0, 0); return true;
+  }
+  if (a === "coach-rapport-fiche") {   // fiche du joueur → rapport du mois (rapports.js)
+    if (!rapportChoix) rapportChoix = { semaine: lundiDe(), joueur: "", periode: "ce-mois", du: "", au: "", confSemaine: true, confJoueur: false };
+    rapportChoix.joueur = bouton.dataset.uid; rapportChoix.periode = "ce-mois";
+    actionRapports("rap-joueur"); return true;
+  }
   if (a === "coach-metrique") { metriqueEquipe = bouton.dataset.m; afficherVue(); return true; }
   if (a === "coach-categorie") { categorieCoach = bouton.dataset.cat; afficherVue(); return true; }
   if (a === "coach-semaine") { decalageSemaine = Math.max(0, decalageSemaine + Number(bouton.dataset.sens)); afficherVue(); return true; }
@@ -451,8 +493,8 @@ function vueCoachDistances() {
 }
 
 /* ---------- ⚠️ À vérifier : erreurs de saisie et manques ---------- */
-function vueCoachVerifier() {
-  const donnees = donneesCoach();
+// Scores incohérents par joueur : Map(x → [textes]) (⚠️ À vérifier et ☀️ Aujourd'hui)
+function scoresAVerifier(donnees) {
   const aujourdhui = dateEnTexte(new Date());
   const parJoueur = new Map();
   const noter = (x, texte) => { if (!parJoueur.has(x)) parJoueur.set(x, []); parJoueur.get(x).push(texte); };
@@ -469,6 +511,11 @@ function vueCoachVerifier() {
       if (raisons.length) noter(x, `<strong>${echapper(it.titre)}</strong> · ${echapper(dateLisible(d))} : ${echapper(texteScore(it.id, v))} <small>(${raisons.join(", ")})</small>`);
     });
   }));
+  return parJoueur;
+}
+function vueCoachVerifier() {
+  const donnees = donneesCoach();
+  const parJoueur = scoresAVerifier(donnees);
   const sansScore = donnees.filter((x) => !ITEMS_ALTUS.some((it) => x.scores[it.id].length));
   const pasInscrits = donnees.filter((x) => x.j.source === "classeur");
   const nb = [...parJoueur.values()].reduce((t, l) => t + l.length, 0);
@@ -488,4 +535,217 @@ function vueCoachVerifier() {
       <p class="petit">📄 = joueur pas encore inscrit sur le site : son historique du classeur l'attend, il le récupère en choisissant son prénom à l'accueil.</p>
     </section>
     ${blocVerifierSuivi()}`;   // forme.js : balles, sommeil, mesures en retard
+}
+
+/* ---------- ☀️ Aujourd'hui (maquette du 06/12/2026) ----------
+   L'écran du matin : ce qui demande l'attention du coach, sur une seule page.
+   Aucun calcul nouveau : mêmes repères que 💪 Forme (statutForme, statutSommeil,
+   statutBalles), ⚠️ À vérifier (scoresAVerifier, mesures en retard), jour par jour
+   (travailDuJour) et calendrier (evenementsEntre). Les signaux d'un même joueur sont
+   seulement mis côte à côte : pas de score de risque. */
+const JOURS_A_VENIR_COACH = 14;
+function vueCoachAujourdhui() {
+  if (!formesCoach) Promise.resolve().then(chargerFormesCoach);     // forme.js
+  if (!prepasCoach) Promise.resolve().then(chargerPrepasCoach);     // prepa.js
+  if (!mesuresCoach) Promise.resolve().then(chargerMesuresCoach);   // mesures.js
+  const formesOk = formesCoach && !formesCoach.erreur;
+  const auj = dateEnTexte(new Date());
+  const hier = dateEnTexte(ajouterJours(new Date(), -1));
+  const lundi = lundiDe();
+  const joueurs = joueursForme();   // forme.js : sans les coachs
+  const donnees = donneesCoach().filter((x) => joueurs.some((j) => j.uid === x.j.uid));
+  const ancienFiltre = filtreJour; filtreJour = "tout";             // travailDuJour suit le filtre du jour par jour
+  const lignes = donnees.map((x) => {
+    const f = formeDe(x.j);
+    const r = f.reponses.find((y) => y.d === auj) || null;
+    const st = r ? statutForme(f.reponses, r) : null;
+    const ss = statutSommeil(f.reponses);
+    const sb = statutBalles(f.reponses, r);
+    const signaux = [];
+    if (st && st.code !== "vert") signaux.push({ code: st.code, texte: `Forme ${st.texte.toLowerCase()}${st.calibrage ? "*" : ""} · Hooper ${indiceHooper(r)}${st.moy !== null ? ` <small>(habituel ${texte1(st.moy)})</small>` : ""}` });
+    if (ss.code === "orange" || ss.code === "rouge") signaux.push({ code: ss.code, texte: `Sommeil 7 j : ${texte1(ss.moy)} h${ss.nuits ? ` <small>· ${ss.nuits} nuit${ss.nuits > 1 ? "s" : ""} &lt; ${SEUIL_SOMMEIL} h</small>` : ""}` });
+    if (sb && sb.code !== "vert") signaux.push({ code: sb.code, texte: `${r.balles} balles hier <small>(habituel ${Math.round(sb.moy)})</small>` });
+    const t = travailDuJour(x, hier);
+    const semaine = ITEMS_ALTUS.reduce((n, it) => n + (it.id === "pelz-total" ? 0 : x.scores[it.id].filter(([d]) => d >= lundi).length), 0);
+    return { x, f, r, signaux, hier: t, actifHier: aTravaille(t), semaine, poids: signaux.reduce((p, s) => p + (s.code === "rouge" ? 3 : 1), 0) };
+  });
+  filtreJour = ancienFiltre;
+  const aSurveiller = lignes.filter((l) => l.signaux.length).sort((a, b) => b.poids - a.poids || a.x.j.prenom.localeCompare(b.x.j.prenom, "fr"));
+  const sansForme = lignes.filter((l) => !l.r);
+  const commentaires = lignes.filter((l) => l.r && l.r.com);
+  const actifsHier = lignes.filter((l) => l.actifHier);
+  const aRelancer = new Date().getDay() === 1 ? [] : lignes.filter((l) => !l.semaine);   // le lundi, personne n'a encore eu le temps
+  const evenements = evenementsEntre(auj, dateEnTexte(ajouterJours(new Date(), JOURS_A_VENIR_COACH)));   // calendrier.js
+  const aVerifier = [...scoresAVerifier(donnees).values()].reduce((n, l) => n + l.length, 0);
+  const mesuresRetard = alertesMesuresVerifier();   // mesures.js
+  const nomJ = (j) => `<button type="button" class="lien-bouton lien-joueur" data-a="coach-ouvrir-joueur" data-uid="${echapper(j.uid)}">${echapper(j.prenom)}</button>`;
+  const kpi = (titre, valeur, detail) => `<div class="kpi"><span>${titre}</span><strong>${valeur}</strong><small>${detail}</small></div>`;
+  const resumeHier = (t) => [t.exos.length ? `${t.exos.length} exo${t.exos.length > 1 ? "s" : ""}` : "", t.prepa.length || (t.forme && t.forme.prepaMin) ? "prépa" : "",
+    t.forme && t.forme.golfMin ? `golf ${texteDuree(t.forme.golfMin)}` : "", t.matchs.length ? "match" : ""].filter(Boolean).join(" · ");
+  const prochain = evenements[0];
+  return `<p class="bloc-info date-du-jour">${echapper(dateLongueCoach(auj))}</p>
+    <div class="kpis">
+      ${kpi("Forme remplie", formesOk ? `${lignes.length - sansForme.length} / ${lignes.length}` : "…", "questionnaires du matin")}
+      ${kpi("À surveiller", formesOk ? aSurveiller.length : "…", formesOk ? `${aSurveiller.filter((l) => l.signaux.some((s) => s.code === "rouge")).length} avec du rouge` : "chargement")}
+      ${kpi("Actifs hier", `${actifsHier.length} / ${lignes.length}`, "exos, prépa ou golf noté")}
+      ${kpi("Prochain événement", prochain ? echapper(bientot(prochain) || dateLisible(prochain.debut)) : "—", prochain ? echapper(prochain.titre) : `rien sur ${JOURS_A_VENIR_COACH} jours`)}
+    </div>
+    <section class="bloc pr-bloc">
+      <h2 class="bloc-titre">👀 À surveiller aujourd'hui</h2>
+      ${!formesCoach ? `<p class="petit">Chargement des réponses…</p>` : !formesOk ? `<p class="petit">Réponses de la Forme illisibles (règles Firestore « forme » ?).</p>`
+        : aSurveiller.length ? `<ul class="liste-surveiller">${aSurveiller.map((l) => `<li>
+          <span class="surveiller-nom">${nomJ(l.x.j)}</span>
+          <span class="surveiller-signaux">${l.signaux.map((s) => `<span class="statut statut-forme-${s.code}">${s.code === "rouge" ? "Rouge" : "Orange"}</span> ${s.texte}`).join("<br>")}</span>
+        </li>`).join("")}</ul>` : `<p class="petit">✅ Personne au-dessus de ses repères habituels ce matin.</p>`}
+      <p class="petit">Mêmes repères que 💪 Forme, comparés à la norme de CHAQUE joueur (Hooper, sommeil des 7 derniers jours, balles d'hier). Plusieurs signaux chez le même joueur sont seulement mis côte à côte : à toi de juger. * = ligne de base en construction.</p>
+    </section>
+    ${formesOk && sansForme.length ? `<section class="bloc pr-bloc">
+      <h2 class="bloc-titre">⏳ Forme pas encore remplie <small>(${sansForme.length})</small></h2>
+      <p class="liste-noms">${sansForme.map((l) => `${nomJ(l.x.j)} <small>${l.f.reponses.length ? `(dernière : ${echapper(dateLisible(l.f.reponses[l.f.reponses.length - 1].d))})` : "(jamais)"}</small>`).join(" · ")}</p>
+    </section>` : ""}
+    ${commentaires.length ? `<section class="bloc pr-bloc bloc-commentaires"><h2 class="bloc-titre">💬 Commentaires du matin</h2>
+      <ul class="liste-commentaires">${commentaires.map((l) => `<li><strong>${echapper(l.x.j.prenom)}</strong><span>${echapper(l.r.com)}</span></li>`).join("")}</ul></section>` : ""}
+    <section class="bloc pr-bloc">
+      <h2 class="bloc-titre">📋 Hier · ${echapper(dateLisible(hier))}</h2>
+      ${actifsHier.length ? `<ul class="liste-commentaires">${actifsHier.map((l) => `<li><strong>${echapper(l.x.j.prenom)}</strong><span>${resumeHier(l.hier)}</span></li>`).join("")}</ul>` : `<p class="petit">Rien de noté hier.</p>`}
+      ${lignes.length > actifsHier.length ? `<p class="petit"><strong>Rien de noté :</strong> ${lignes.filter((l) => !l.actifHier).map((l) => echapper(l.x.j.prenom)).join(", ")}</p>` : ""}
+      <button type="button" class="bouton" data-a="coach-voir-hier">Voir le détail (jour par jour)</button>
+    </section>
+    ${aRelancer.length ? `<section class="bloc pr-bloc">
+      <h2 class="bloc-titre">📣 À relancer cette semaine</h2>
+      <p>Aucun exo noté depuis lundi : ${aRelancer.map((l) => nomJ(l.x.j)).join(", ")}</p>
+    </section>` : ""}
+    <section class="bloc pr-bloc bloc-calendrier">
+      <h2 class="bloc-titre">🗓️ Dans les ${JOURS_A_VENIR_COACH} prochains jours</h2>
+      ${evenements.length ? listeParMois(evenements, false) : `<p class="petit">Rien au calendrier.</p>`}
+    </section>
+    <section class="bloc pr-bloc">
+      <h2 class="bloc-titre">🧹 À faire côté gestion</h2>
+      <ul class="liste-verifier">
+        <li>Scores à vérifier : <strong>${aVerifier}</strong></li>
+        <li>Mesures en retard : <strong>${mesuresRetard.length}</strong>${mesuresRetard.length ? ` <small>(${mesuresRetard.map((m) => echapper(m.j.prenom)).join(", ")})</small>` : ""}</li>
+      </ul>
+      ${aVerifier || mesuresRetard.length ? `<button type="button" class="bouton" data-a="coach-onglet" data-onglet="c-verifier">Ouvrir ⚠️ À vérifier</button>` : ""}
+    </section>`;
+}
+const dateLongueCoach = (d) => { const t = texteEnDate(d).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }); return t.charAt(0).toUpperCase() + t.slice(1); };
+
+/* ---------- 👤 Fiche joueur unique (maquette du 06/12/2026) ----------
+   Tout sur un joueur au même endroit, en sections repliables : vue d'ensemble, petit jeu,
+   forme et charge, prépa, mesures, matchs, à venir, exos donnés, corrections.
+   Les données viennent des mêmes lectures que les autres onglets (aucun calcul nouveau). */
+const ficheOuverte = new Set();   // sections ouvertes (gardées le temps de la visite) ; tout fermé au départ = fiche courte
+document.addEventListener("toggle", (e) => {
+  const d = e.target;
+  if (d && d.dataset && d.dataset.fiche) { if (d.open) ficheOuverte.add(d.dataset.fiche); else ficheOuverte.delete(d.dataset.fiche); }
+}, true);
+const sectionFiche = (id, titre, resume, contenu) => `<details class="fiche-section" data-fiche="${id}" ${ficheOuverte.has(id) ? "open" : ""}>
+  <summary><span class="fiche-titre">${titre}</span>${resume ? `<span class="fiche-resume">${resume}</span>` : ""}</summary>
+  <div class="fiche-contenu">${contenu}</div></details>`;
+const SECTION_A_VENIR = (titre, texte) => `<div class="fiche-section fiche-bientot"><div class="fiche-bientot-tete"><span class="fiche-titre">${titre}</span><span class="statut statut-attente">À construire</span></div><p class="petit">${texte}</p></div>`;
+
+function matchsDuJoueur(j) {
+  const annee = String(new Date().getFullYear());
+  return ((groupeDonnees && groupeDonnees.matchs) || []).filter((m) => m.date.startsWith(annee) && [m.j1, m.j2].some((p) => slugPrenom(p) === slugPrenom(j.prenom)))
+    .sort((a, b) => b.date.localeCompare(a.date));
+}
+function bilanMatchs(j, l) {
+  const s = slugPrenom(j.prenom);
+  let v = 0, n = 0, d = 0;
+  l.forEach((m) => {
+    if (m.gagnant === 0) { n++; return; }
+    const gagnant = m.gagnant === 1 ? m.j1 : m.j2;
+    if (slugPrenom(gagnant) === s) v++; else d++;
+  });
+  return { v, n, d };
+}
+
+// Haut de la fiche : les chiffres qui comptent, avant le détail
+function vueEnsembleJoueur(j) {
+  if (!formesCoach) Promise.resolve().then(chargerFormesCoach);
+  if (!prepasCoach) Promise.resolve().then(chargerPrepasCoach);
+  if (!mesuresCoach) Promise.resolve().then(chargerMesuresCoach);
+  const auj = dateEnTexte(new Date());
+  const lundi = lundiDe();
+  const x = scoresDuRapport([j], {})[0];   // classeur.js
+  const f = formeDe(j);
+  const r = f.reponses.find((y) => y.d === auj);
+  const st = r ? statutForme(f.reponses, r) : null;
+  const ss = statutSommeil(f.reponses);
+  const exosSemaine = ITEMS_ALTUS.reduce((n, it) => n + (it.id === "pelz-total" ? 0 : x.scores[it.id].filter(([d]) => d >= lundi).length), 0);
+  const prepa = prepasCoach && !prepasCoach.erreur ? (prepasCoach[j.uid] || { seances: [] }).seances.filter((s) => s.d >= lundi).length : null;
+  const pelz = x.scores["pelz-total"] || [];
+  const dernierPelz = pelz[pelz.length - 1];
+  const m = bilanMatchs(j, matchsDuJoueur(j));
+  const kpi = (titre, valeur, detail) => `<div class="kpi"><span>${titre}</span><strong>${valeur}</strong><small>${detail}</small></div>`;
+  return `<div class="kpis kpis-fiche">
+      ${kpi("Forme du jour", !formesCoach ? "…" : st ? `<span class="statut statut-forme-${st.code}">${st.texte}</span>` : `<span class="statut statut-attente">Pas remplie</span>`, st ? `Hooper ${indiceHooper(r)}${st.moy !== null ? ` · habituel ${texte1(st.moy)}` : ""}` : f.reponses.length ? `dernière : ${echapper(dateLisible(f.reponses[f.reponses.length - 1].d))}` : "jamais remplie")}
+      ${kpi("Sommeil 7 j", ss.moy === null ? "—" : `${texte1(ss.moy)} <small>h</small>`, ss.code === "gris" ? "pas assez de réponses" : ss.code === "vert" ? "dans les repères" : `<span class="statut statut-forme-${ss.code}">${ss.texte}</span>${ss.nuits ? ` ${ss.nuits} nuit${ss.nuits > 1 ? "s" : ""} &lt; ${SEUIL_SOMMEIL} h` : ""}`)}
+      ${kpi("Exos cette semaine", `${exosSemaine} <small>/ ${EXOS_ATTENDUS_SEMAINE}</small>`, "repère de la semaine")}
+      ${kpi("Prépa cette semaine", prepa === null ? "…" : `${prepa} <small>/ 3</small>`, "séances notées")}
+      ${kpi("Dernier Pelz", dernierPelz ? `${dernierPelz[1]} <small>/ ${PELZ_MAX_TOTAL}</small>` : "—", dernierPelz ? echapper(dateLisible(dernierPelz[0])) : "pas encore complet")}
+      ${kpi("Matchs de l'année", m.v + m.n + m.d ? `${m.v}-${m.n}-${m.d}` : "—", "victoires · nuls · défaites")}
+    </div>
+    <button type="button" class="bouton" data-a="coach-rapport-fiche" data-uid="${echapper(j.uid)}">🖨️ Rapport du mois (PDF)</button>`;
+}
+
+function sectionFormeJoueur(j) {
+  if (!formesCoach) return sectionFiche("forme", "💪 Forme et charge", "chargement…", `<p class="petit">Chargement…</p>`);
+  if (formesCoach.erreur) return sectionFiche("forme", "💪 Forme et charge", "", `<p class="petit">Réponses illisibles (règles Firestore « forme » ?).</p>`);
+  const f = formeDe(j);
+  const derniere = f.reponses[f.reponses.length - 1];
+  const depuis7 = dateEnTexte(ajouterJours(new Date(), -7));
+  const charge7 = f.reponses.filter((x) => x.d > depuis7).reduce((t, x) => t + chargeJour(x), 0);
+  return sectionFiche("forme", "💪 Forme et charge", derniere ? `dernière réponse ${echapper(dateLisible(derniere.d))} · charge 7 j ${nombreUA(charge7)} UA` : "jamais remplie",
+    f.reponses.length ? `<h3 class="sous-titre-charge">📊 Charge</h3>${contenuCharge(f.reponses)}<h3 class="sous-titre-charge">7 derniers questionnaires</h3>${tableauReponsesForme(f.reponses, 7)}`
+      : `<p class="petit">${echapper(j.prenom)} n'a encore jamais rempli la Forme du matin.</p>`);
+}
+
+function sectionPrepaJoueur(j) {
+  if (!prepasCoach) return sectionFiche("prepa", "🏋️ Prépa physique", "chargement…", `<p class="petit">Chargement…</p>`);
+  if (prepasCoach.erreur) return sectionFiche("prepa", "🏋️ Prépa physique", "", `<p class="petit">Séances illisibles (règles Firestore « prepa » ?).</p>`);
+  const p = prepasCoach[j.uid] || { rm: {}, seances: [] };
+  const lundi = lundiDe();
+  const semaine = p.seances.filter((s) => s.d >= lundi).length;
+  const rm = EXOS_1RM_PRINCIPAUX.filter((n) => p.rm[n]);   // prepa.js
+  return sectionFiche("prepa", "🏋️ Prépa physique", `${semaine} / 3 cette semaine · semaine ${semaineProgramme()} du programme`,
+    `${p.seances.length ? `<ul class="liste-commentaires">${[...p.seances].reverse().slice(0, 5).map((s) => { const pl = planDe(s.cle); return `<li><strong>${echapper(dateLisible(s.d))}</strong><span>${pl ? `Sem. ${pl.sem} séance ${pl.seance}` : "Séance libre"}${prescAdaptee(s) ? " · ✏️ adaptée" : ""} · ${pastilleRpe(s.rpe)} · ${Math.round(tonnageSeance(s))} kg${s.rem ? `<br><small>💬 ${echapper(s.rem)}</small>` : ""}</span></li>`; }).join("")}</ul>`
+      : `<p class="petit">Aucune séance notée.</p>`}
+    <p class="petit"><strong>1RM :</strong> ${rm.length ? rm.map((n) => `${echapper(n)} ${virguleA(p.rm[n].kg)} kg`).join(" · ") : "aucun saisi"}</p>
+    <button type="button" class="bouton" data-a="coach-voir-prepa" data-uid="${echapper(j.uid)}">Détail des séances (prévu / réalisé)</button>`);
+}
+
+function sectionMesuresJoueur(j) {
+  if (!mesuresCoach) return sectionFiche("mesures", "📐 Croissance et mobilité", "chargement…", `<p class="petit">Chargement…</p>`);
+  if (mesuresCoach.erreur) return sectionFiche("mesures", "📐 Croissance et mobilité", "", `<p class="petit">Mesures illisibles (règles Firestore « mesures » ?).</p>`);
+  const doc = mesuresDe(j);
+  const der = derniereDe(mesuresCroissance(doc));
+  const bilan = derniereDe(bilansMobilite(doc));
+  const v = vitesseCroissance(doc.mesures);
+  const proch = prochaineMesure(doc);
+  const enRetard = proch && proch < dateEnTexte(new Date());
+  return sectionFiche("mesures", "📐 Croissance et mobilité", der ? `dernière ${echapper(dateLisible(der.d))}${enRetard ? ` · <span class="statut statut-forme-orange">en retard</span>` : proch ? ` · prochaine ${echapper(dateLisible(proch))}` : ""}` : "aucune mesure",
+    `${der ? `<div class="mesures-grille">
+        <div class="mesure-case"><span>Taille</span><strong>${texteValeur(champMesure("tailleDebout"), der.valeurs.tailleDebout)}</strong></div>
+        <div class="mesure-case"><span>Poids</span><strong>${texteValeur(champMesure("poids"), der.valeurs.poids)}</strong></div>
+        <div class="mesure-case"><span>Croissance</span><strong>${v === null ? "—" : `${virguleA(Math.round(v * 100) / 100)} cm/mois`}</strong></div>
+        <div class="mesure-case"><span>Maturité</span><strong>${decalageCourt(decalageMaturite(doc, der))}</strong></div>
+      </div>
+      <p class="petit">${echapper(texteMaturite(decalageMaturite(doc, der)))}.</p>` : `<p class="petit">Pas encore de mesure de croissance.</p>`}
+    ${bilan ? `<h3 class="sous-titre-charge">Bilan de mobilité du ${echapper(dateLisible(bilan.d))}</h3>${blocBilanMobilite(bilan)}` : ""}
+    <button type="button" class="bouton" data-a="coach-voir-prepa" data-uid="${echapper(j.uid)}">Saisir une mesure</button>`);
+}
+
+function sectionMatchsJoueur(j) {
+  const l = matchsDuJoueur(j);
+  const m = bilanMatchs(j, l);
+  return sectionFiche("matchs", "⚔️ Matchs", l.length ? `${m.v} V · ${m.n} N · ${m.d} D` : "aucun cette année",
+    l.length ? `<ul class="liste-commentaires">${l.slice(0, 10).map((x) => `<li><strong>${echapper(dateLisible(x.date))}</strong><span>${echapper(texteMatch(x))}${x.parcours ? ` <small>· ${echapper(x.parcours)}</small>` : ""}</span></li>`).join("")}</ul>` : `<p class="petit">Aucun match entré cette année.</p>`);
+}
+
+function sectionAVenirJoueur(j) {
+  const auj = dateEnTexte(new Date());
+  const l = evenementsEntre(auj, dateEnTexte(ajouterJours(new Date(), 60))).filter((e) => concerne(e, j.prenom));
+  return sectionFiche("avenir", "🗓️ À venir (60 jours)", l.length ? `${l.length} événement${l.length > 1 ? "s" : ""}` : "rien de prévu",
+    l.length ? listeParMois(l, false) : `<p class="petit">Rien au calendrier pour ${echapper(j.prenom)}.</p>`);
 }

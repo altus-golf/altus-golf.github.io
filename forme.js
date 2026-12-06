@@ -588,23 +588,27 @@ function vueCoachForme() {
       <h3 class="sous-titre-charge">📊 Charge de ${echapper(jh.prenom)}</h3>
       ${contenuCharge(fh.reponses)}
       <h3 class="sous-titre-charge">Réponses des 21 derniers jours</h3>
-      ${fh.reponses.length ? `<div class="tableau-defilant"><table class="tableau-admin tableau-coach">
+      ${fh.reponses.length ? tableauReponsesForme(fh.reponses, 21) : `<p class="petit">${echapper(jh.prenom)} n'a encore jamais répondu dans l'application.</p>`}
+    </section>` : ""}
+    ${blocImportForme(joueurs)}`;
+}
+// Tableau des n dernières réponses d'un joueur (💪 Forme et fiche du joueur)
+function tableauReponsesForme(reponses, n) {
+  return `<div class="tableau-defilant"><table class="tableau-admin tableau-coach">
         <thead><tr><th>Date</th><th>Statut</th><th>Hooper</th><th>S · F · St · C</th><th>Sommeil (h)</th><th>Golf hier</th><th>Balles</th><th>Prépa hier</th><th>Charge</th><th>Commentaire</th></tr></thead>
-        <tbody>${fh.reponses.slice(-21).reverse().map((r) => { const st = statutForme(fh.reponses, r); return `<tr>
+        <tbody>${reponses.slice(-n).reverse().map((r) => { const st = statutForme(reponses, r); return `<tr>
           <td class="nombre">${echapper(dateLisible(r.d))}${r.src ? ` <small title="Réponse importée du Google Form">📄</small>` : ""}</td>
           <td><span class="statut statut-forme-${st.code}">${st.texte}</span></td>
           <td class="nombre"><strong>${indiceHooper(r)}</strong></td>
           <td class="nombre">${CHAMPS_HOOPER.map(([c]) => `<span class="note-hooper ${r[c] >= 6 ? "haute" : ""}">${r[c]}</span>`).join("")}</td>
           <td class="nombre">${r.heures === null ? "—" : texte1(r.heures)}</td>
           <td class="nombre">${r.golfMin ? `${texteDuree(r.golfMin)} ${pastilleRpe(r.golfRpe)}` : "—"}</td>
-          <td class="nombre">${celluleBalles(r, statutBalles(fh.reponses, r))}</td>
+          <td class="nombre">${celluleBalles(r, statutBalles(reponses, r))}</td>
           <td class="nombre">${r.prepaMin ? `${r.prepaMin} min ${pastilleRpe(r.prepaRpe)}` : "—"}</td>
           <td class="nombre">${chargeJour(r)}</td>
           <td>${echapper(r.com || "")}</td></tr>`; }).join("")}</tbody>
       </table></div>
-      <p class="petit">${fh.reponses.length} questionnaire${fh.reponses.length > 1 ? "s" : ""} au total · 21 derniers affichés. 📄 = réponse importée du Google Form.</p>` : `<p class="petit">${echapper(jh.prenom)} n'a encore jamais répondu dans l'application.</p>`}
-    </section>` : ""}
-    ${blocImportForme(joueurs)}`;
+      <p class="petit">${reponses.length} questionnaire${reponses.length > 1 ? "s" : ""} au total · ${Math.min(n, reponses.length)} derniers affichés. 📄 = réponse importée du Google Form.</p>`;
 }
 // Case « balles » du coach : le nombre, avec le mot du repère s'il est au-dessus de la norme du joueur
 function celluleBalles(r, sb) {

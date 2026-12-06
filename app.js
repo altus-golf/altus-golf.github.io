@@ -821,7 +821,8 @@ function vueCoach() {
   // Interface coach (21/11/2026) : un onglet à la fois (coach.js), avec le même visuel que les joueurs
   let html = messageCoach ? `<p class="${messageCoach.startsWith("✅") ? "petit" : "erreur"}">${echapper(messageCoach)}</p>` : "";
   if (!groupeDonnees) return html + `<p class="petit">${erreurGroupe ? "Pas de connexion." : "Chargement…"}</p>`;
-  const vuesCoach = { "c-semaine": vueCoachSemaine, "c-equipe": vueCoachEquipe, "c-classements": vueCoachClassements,
+  html += sousOngletsCoach();   // coach.js : rubriques de l'entrée choisie
+  const vuesCoach = { "c-aujourdhui": vueCoachAujourdhui, "c-semaine": vueCoachSemaine, "c-equipe": vueCoachEquipe, "c-classements": vueCoachClassements,
     "c-pelz": vueCoachPelz, "c-distances": vueCoachDistances, "c-verifier": vueCoachVerifier,
     "c-forme": vueCoachForme, "c-prepa": vueCoachPrepa, "c-calendrier": vueCoachCalendrier, "c-matchs": vueCoachMatchs };   // forme.js / prepa.js / calendrier.js / match.js
   if (vuesCoach[ongletCoach]) return html + vuesCoach[ongletCoach]();
@@ -905,7 +906,18 @@ function vueCoachJoueur() {
   // Même prénom pour deux joueurs (ex. deux « Tom ») : numéro pour les distinguer, en attendant de les renommer
   const numero = (x) => { const memes = joueurs.filter((y) => slugPrenom(y.prenom) === slugPrenom(x.prenom)); return memes.length > 1 ? ` ${memes.indexOf(x) + 1}` : ""; };
   html += `<div class="filtres">${joueurs.map((x) => `<button type="button" class="filtre ${x.uid === j.uid ? "actif" : ""}" data-a="coach-joueur" data-uid="${echapper(x.uid)}">${echapper(x.prenom)}${numero(x) ? `<sup>${numero(x)}</sup>` : ""}${x.source === "classeur" ? " 📄" : ""}</button>`).join("")}</div>
-    ${blocTableauJoueur(j)}
+    <h2 class="fiche-nom">${echapper(j.prenom)}${j.source === "classeur" ? " 📄" : ""}</h2>
+    ${vueEnsembleJoueur(j)}
+    ${sectionFiche("jeu", "⛳ Petit jeu, putting et Test Center", `${Object.values(j.exos).reduce((t, e) => t + e.n, 0)} scores cette année`, blocTableauJoueur(j) + blocDistances(j) + blocRecords(j.hist, `📈 Progrès de ${echapper(j.prenom)}`, { coach: true }))}
+    ${sectionFormeJoueur(j)}
+    ${sectionPrepaJoueur(j)}
+    ${sectionMesuresJoueur(j)}
+    ${sectionMatchsJoueur(j)}
+    ${SECTION_A_VENIR("🏆 Résultats de compétition", "Scores par tour, place, et les mêmes indicateurs qu'à l'entraînement (Test Center, chipping, putting) pour voir si le travail passe en tournoi.")}
+    ${SECTION_A_VENIR("🎯 Objectifs et observations du coach", "Objectif du cycle, ce qui a été travaillé en séance, à continuer / à changer. Repris dans le bulletin mensuel.")}
+    ${SECTION_A_VENIR("📋 Assiduité", "Présences, retards, heures individuelles de la semaine. Repris dans le bulletin mensuel.")}
+    ${sectionAVenirJoueur(j)}
+    ${sectionFiche("consignes", "⭐ Exos donnés et message", `${c.exos.length} exo${c.exos.length > 1 ? "s" : ""} donné${c.exos.length > 1 ? "s" : ""}${c.ressentis.length ? ` · ${c.ressentis.length} ressenti${c.ressentis.length > 1 ? "s" : ""}` : ""}`, `
     <section class="bloc pr-bloc consignes-admin">
       <h2 class="bloc-titre">⭐ Exos pour ${echapper(j.prenom)}</h2>
       <p class="petit">${j.source === "classeur" ? "📄 Historique importé du classeur" : `Compte du site${moi() && j.uid === moi().uid ? " (c'est toi)" : ""}`} · ${Object.values(j.exos).reduce((t, e) => t + e.n, 0)} scores cette année${j.maj ? ` · mis à jour le ${echapper(dateLisible(j.maj))}` : ""}</p>
@@ -931,15 +943,12 @@ function vueCoachJoueur() {
       <label for="message-consigne">💬 Message pour ${echapper(j.prenom)}</label>
       <textarea id="message-consigne" maxlength="300" rows="2">${echapper(c.message)}</textarea>
       <button type="button" class="bouton" data-a="coach-message">Enregistrer le message</button>
-    </section>
-    ${blocDistances(j)}
-    ${blocRecords(j.hist, `📈 Progrès de ${echapper(j.prenom)}`, { coach: true })}
-    ${blocAjouterScore(j)}
-    ${blocRenommer(j, joueurs)}
+    </section>`)}
+    ${sectionFiche("corrections", "✏️ Ajouter un score, renommer, retirer", "", blocAjouterScore(j) + blocRenommer(j, joueurs) + `
     <section class="bloc pr-bloc">
       <button type="button" class="bouton danger pleine-largeur" data-a="coach-supprimer">🗑 Retirer ${echapper(j.prenom)}${j.source === "classeur" ? " 📄" : ""} du groupe</button>
       <p class="petit">Efface ses scores du groupe (pas ceux de son téléphone). S'il utilise encore le site, il réapparaîtra dès qu'il jouera un exo.</p>
-    </section>`;
+    </section>`)}`;
   return html;
 }
 
@@ -975,11 +984,16 @@ const ICONES_ONGLETS = {
   "c-verifier": '<path d="M12 4l9 16H3z"/><path d="M12 10v4.5M12 17.2v.3"/>',
   "c-calendrier": '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 9.5h16M8.5 3v4M15.5 3v4"/><path d="M8 13h.01M12 13h.01M16 13h.01M8 16.5h.01M12 16.5h.01"/>',
   "c-gestion": '<path d="M4 7h9M18 7h2M4 17h3M12 17h8"/><circle cx="15.5" cy="7" r="2.3"/><circle cx="9.5" cy="17" r="2.3"/>',
+  "c-aujourdhui": '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/>',
+  "s-groupe": '<circle cx="9" cy="8.5" r="3"/><path d="M3.5 19.5a5.5 5.5 0 0 1 11 0"/><circle cx="16.5" cy="9.5" r="2.5"/><path d="M15.5 14.2a4.5 4.5 0 0 1 5 4.8"/>',
+  "s-joueur": '<circle cx="12" cy="8" r="3.8"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/>',
+  "s-physique": '<path d="M3 12h4.5l2-4.5 4 9 2-4.5H21"/>',
+  "s-gestion": '<path d="M4 7h9M18 7h2M4 17h3M12 17h8"/><circle cx="15.5" cy="7" r="2.3"/><circle cx="9.5" cy="17" r="2.3"/>',
   retour: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
 };
 // Noms courts sous l'icône (barre du bas du téléphone, la place y est comptée) ;
 // le nom complet (sans son emoji) reste affiché dans la barre de gauche de l'ordinateur
-const NOMS_COURTS_ONGLETS = { classements: "Podium", "c-classements": "Podium" };
+const NOMS_COURTS_ONGLETS = { classements: "Podium", "c-classements": "Podium", "c-aujourdhui": "Le jour" };
 function contenuOnglet(id, nom) {
   const complet = String(nom).replace(/^\S+\s+/, "");
   const court = NOMS_COURTS_ONGLETS[id] || complet;

@@ -964,7 +964,7 @@ h3, .carte-titre { font-weight: 600; }
     border: none; border-radius: 10px; background: none; box-shadow: none;
     color: var(--texte-doux); font-size: 0.62rem; font-weight: 600; line-height: 1.1; letter-spacing: -0.01em;
   }
-  .bandeau-haut .onglets.onglets-coach .onglet:nth-child(n) { flex-basis: 66px; }
+  .bandeau-haut .onglets.onglets-coach .onglet:nth-child(n) { flex-basis: 58px; }
   .bandeau-haut .onglets .onglet.actif:nth-child(n) { color: var(--lien); font-weight: 700; background: var(--accent-doux); }
   /* Petite barre corail au-dessus de l'onglet choisi (décor) */
   .bandeau-haut .onglets .onglet.actif::before {
@@ -1479,3 +1479,44 @@ body.rapport-ouvert { overflow: hidden; }
 .planning-defis small { opacity: 0.75; }
 .boutons-ligne { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 
+
+/* ---------- Coach : 5 entrées + sous-onglets, ☀️ Aujourd'hui, fiche joueur unique (maquette 06/12/2026) ---------- */
+.sous-onglets { position: sticky; top: 0; z-index: 5; margin: -4px -4px 18px; padding: 8px 4px; background: var(--fond);
+  flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.sous-onglets::-webkit-scrollbar { display: none; }
+.sous-onglets .filtre { flex: none; }
+.date-du-jour { font-family: var(--police-titres); font-weight: 700; color: var(--texte); font-size: 1.05rem; margin: 0 0 12px; }
+.liste-surveiller { list-style: none; margin: 0 0 8px; padding: 0; }
+.liste-surveiller li { display: grid; grid-template-columns: 7.5em 1fr; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--separateur, var(--bord)); }
+.liste-surveiller li:last-child { border-bottom: none; }
+.surveiller-signaux { line-height: 1.9; }
+.liste-noms { line-height: 2; }
+.fiche-nom { font-family: var(--police-titres); font-size: 1.5rem; margin: 4px 0 12px; }
+.kpis-fiche { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 700px) { .kpis-fiche { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.kpis-fiche .kpi strong { font-size: 1.35rem; }
+.kpis-fiche .kpi strong .statut { font-size: 0.95rem; }
+.kpis-fiche + .bouton { margin-bottom: 18px; justify-self: start; width: auto; }
+.fiche-section { background: var(--carte); border: 1px solid var(--bord); border-radius: 16px; margin-bottom: 12px; box-shadow: var(--ombre); }
+.fiche-section > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 16px 44px 16px 16px; cursor: pointer; list-style: none; position: relative; min-height: 46px; }
+.fiche-section > summary::-webkit-details-marker { display: none; }
+.fiche-section > summary::before { content: none; }
+.fiche-section > summary { color: var(--texte); font-weight: 400; }
+.fiche-section > summary::after { content: ""; position: absolute; right: 18px; top: 22px; width: 8px; height: 8px;
+  border-right: 2px solid var(--texte-doux); border-bottom: 2px solid var(--texte-doux); transform: rotate(45deg); transition: transform 0.15s; }
+.fiche-section[open] > summary::after { transform: rotate(-135deg); top: 26px; }
+.fiche-titre { font-family: var(--police-titres); font-weight: 700; font-size: 1.02rem; }
+.fiche-resume { color: var(--texte-doux); font-size: 0.88rem; font-weight: 500; }
+.fiche-contenu { padding: 0 16px 16px; }
+.fiche-contenu > .bloc, .fiche-contenu > .pr-bloc { box-shadow: none; margin-bottom: 14px; }
+.fiche-bientot { border-style: dashed; box-shadow: none; background: transparent; padding: 14px 16px; }
+.fiche-bientot-tete { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.fiche-bientot .fiche-titre { color: var(--texte-doux); }
+.fiche-bientot p { margin: 6px 0 0; }
+@media (min-width: 1100px) {
+  body[data-vue="c-aujourdhui"] #contenu > .bloc { grid-column: auto; }
+  .sous-onglets { position: static; }
+}
+@media (max-width: 599.98px) {
+  .liste-surveiller li { grid-template-columns: 1fr; gap: 4px; }
+}
