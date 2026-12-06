@@ -214,3 +214,8 @@
 
 ## 06/12/2026 — v90 : renommer un joueur
 - 👤 Fiche du joueur (coach) : « ✏️ Prénom affiché » pour distinguer deux joueurs du même prénom (repère : dernière Forme et dernier commentaire) ; le téléphone du joueur prend le nouveau prénom à sa prochaine ouverture. « Retirer » indique ce qui sera effacé. Testé en démo (deux Tom + un profil en trop).
+
+## 06/12/2026 — v91 : espace coachs réorganisé
+- 5 entrées au lieu de 12 onglets : ☀️ Aujourd'hui (« Le jour » sur téléphone), 👥 Groupe (Semaine, Équipe, Classements, Pelz, Matchs, Distances), 👤 Joueur, 💪 Physique (Forme, Prépa), ⚙️ Gestion (À vérifier, Calendrier, Défis et rapports) ; les anciens onglets = rubriques en haut de la page.
+- ☀️ Aujourd'hui (nouvel écran d'ouverture) : formes remplies, joueurs à surveiller (signaux côte à côte : forme, sommeil 7 j, balles d'hier ; mêmes repères que Forme, pas de score de risque), formes manquantes, commentaires, ce que chacun a fait hier, à relancer, 14 prochains jours, à faire côté gestion.
+- 👤 Fiche joueur unique : 6 chiffres clés + « Rapport du mois (PDF) », puis sections repliables (petit jeu, forme et charge, prépa, mesures, matchs, à venir, exos donnés, corrections) ; 3 sections « À construire » : résultats de compétition, objectifs et observations du coach, assiduité. Testé en démo (téléphone et ordinateur).
