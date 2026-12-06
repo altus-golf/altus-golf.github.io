@@ -211,3 +211,6 @@
 
 ## 27/11/2026 — v89 : matchs dans l'espace coachs
 - ⚔️ Nouvel onglet coach « Matchs » : chiffres clés, classement de l'année (joués, V / N / D, points, % de points), bilan d'un joueur contre chacun de ses adversaires, liste de tous les matchs filtrable par joueur, effacement d'un match entré par erreur. Testé en démo.
+
+## 06/12/2026 — v90 : renommer un joueur
+- 👤 Fiche du joueur (coach) : « ✏️ Prénom affiché » pour distinguer deux joueurs du même prénom (repère : dernière Forme et dernier commentaire) ; le téléphone du joueur prend le nouveau prénom à sa prochaine ouverture. « Retirer » indique ce qui sera effacé. Testé en démo (deux Tom + un profil en trop).

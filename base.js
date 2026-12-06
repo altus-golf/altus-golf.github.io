@@ -593,7 +593,7 @@ async function ecrireConsignes(uid, c) {
   if (modeDemo()) { const db = baseDemo(); db.consignes[uid] = c; ecrireStockage("demo", db); return ""; }
   try {
     const doc = groupeCoach(codeCoach()).collection("consignes").doc(uid);
-    if (!c.exos.length && !c.message) await doc.delete(); else await doc.set(c);
+    if (!c.exos.length && !c.message && !c.prenom) await doc.delete(); else await doc.set(c);
     return "";
   } catch (e) {
     return "Enregistrement refusé (connexion coach ?).";
@@ -738,5 +738,7 @@ function normaliserConsignes(c) {
   const aEffacer = (Array.isArray(d.aEffacer) ? d.aEffacer : [])
     .filter((e) => e && idFicheValide(e.id) && jourValide(e.d) && nombreOk(e.v) && nombreOk(e.cle, 1e13))
     .map((e) => ({ id: e.id, d: e.d, v: e.v, cle: e.cle, t: nombreOk(e.t, 1e13) ? e.t : 0 })).slice(-50);
-  return { exos, message: typeof d.message === "string" ? d.message.slice(0, 300) : "", faits, reglages, ressentis, aEffacer };
+  // Nouveau prénom donné par un coach (06/12/2026, ex. deux « Tom » → « Tom I » / « Tom L ») : appliqué par son téléphone
+  const prenom = typeof d.prenom === "string" ? d.prenom.trim().slice(0, 30) : "";
+  return { exos, message: typeof d.message === "string" ? d.message.slice(0, 300) : "", faits, reglages, ressentis, aEffacer, prenom };
 }
