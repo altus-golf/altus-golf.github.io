@@ -243,7 +243,8 @@ async function chargerGroupe() {
     const premiereFois = !sauvegardeVerifiee;
     const recuperes = await restaurerDepuisEnLigne();
     const effaces = appliquerEffacementsCoach();
-    if (premiereFois || recuperes || effaces) await publierMonBilan();
+    const renomme = appliquerPrenomCoach();
+    if (premiereFois || recuperes || effaces || renomme) await publierMonBilan();
   }
   // Coach : anciens Trèfle « en série » des historiques importés (classeur.js)
   if (donnees && vue === "coach" && coachConnecte()) nettoyerTrefleSerieClasseur();
@@ -426,6 +427,16 @@ function blocAjouterScore(j) {
       <button type="button" class="bouton principal" data-a="coach-ajouter-score">Ajouter ce score</button>
     </details>
   </section>`;
+}
+
+// Côté joueur : prend le prénom donné par un coach (consignes.prenom, 06/12/2026), UNE fois par nouveau prénom
+// (si le joueur change ensuite lui-même de prénom, on ne le force pas à nouveau). Renvoie true si changé.
+function appliquerPrenomCoach() {
+  const m = moi(), p = mesConsignes().prenom;
+  if (!m || !p || p === m.prenom || p === lireStockage("prenomCoachApplique", "")) return false;
+  ecrireStockage("prenomCoachApplique", p);
+  ecrireStockage("moi", { ...lireStockage("moi", {}), prenom: p });
+  return true;
 }
 
 // Côté joueur : applique les effacements demandés par un coach (consignes.aEffacer).
@@ -861,6 +872,25 @@ function vueCoachGestion() {
 }
 
 // 👤 Joueur : choix du joueur, tableau de bord, exos donnés, distances, progrès, corrections
+// ✏️ Renommer un joueur (06/12/2026, demande du coach : deux « Tom » → « Tom I » et « Tom L »).
+// Repère pour savoir de qui il s'agit : sa dernière Forme (date + commentaire) et sa dernière mise à jour.
+function blocRenommer(j, joueurs) {
+  if (!formesCoach) Promise.resolve().then(chargerFormesCoach);   // forme.js
+  const reps = formeDe(j).reponses.slice().sort((a, b) => b.d.localeCompare(a.d));
+  const avecCom = reps.find((r) => r.com);
+  const double = joueurs.filter((x) => slugPrenom(x.prenom) === slugPrenom(j.prenom)).length > 1;
+  return `<section class="bloc pr-bloc">
+    <h2 class="bloc-titre">✏️ Prénom affiché</h2>
+    ${double ? `<p class="bloc-info">⚠️ Deux joueurs s'appellent « ${echapper(j.prenom)} » : donne-leur un prénom différent (ex. « ${echapper(j.prenom)} I », « ${echapper(j.prenom)} L »).</p>` : ""}
+    <p class="petit"><strong>Pour le reconnaître :</strong> ${reps.length ? `dernière Forme le ${echapper(dateLisible(reps[0].d))}` : formesCoach ? "pas encore de Forme" : "Forme en cours de chargement…"}${avecCom ? ` · commentaire du ${echapper(dateLisible(avecCom.d))} : « ${echapper(avecCom.com)} »` : ""}${j.maj ? ` · scores mis à jour le ${echapper(dateLisible(j.maj))}` : ""}</p>
+    <div class="ajout-consigne">
+      <input id="nouveau-prenom" maxlength="30" value="${echapper(j.prenom)}" aria-label="Nouveau prénom">
+      <button type="button" class="bouton principal" data-a="coach-renommer">Renommer</button>
+    </div>
+    <p class="petit">Change le prénom partout (classements, espace coachs, rapports)${j.source === "classeur" ? "" : ". Son téléphone prend le nouveau prénom à sa prochaine ouverture du site"}. Les matchs déjà entrés gardent l'ancien prénom.</p>
+  </section>`;
+}
+
 function vueCoachJoueur() {
   let html = "";
   const lundi = lundiDe();
@@ -872,7 +902,9 @@ function vueCoachJoueur() {
   const j = joueurs.find((x) => x.uid === joueurCoach);
   const c = groupeDonnees.consignes[j.uid] || normaliserConsignes(null);
   const nSemaine = j.semaine.lundi === lundi ? j.semaine.n : 0;
-  html += `<div class="filtres">${joueurs.map((x) => `<button type="button" class="filtre ${x.uid === j.uid ? "actif" : ""}" data-a="coach-joueur" data-uid="${echapper(x.uid)}">${echapper(x.prenom)}${x.source === "classeur" ? " 📄" : ""}</button>`).join("")}</div>
+  // Même prénom pour deux joueurs (ex. deux « Tom ») : numéro pour les distinguer, en attendant de les renommer
+  const numero = (x) => { const memes = joueurs.filter((y) => slugPrenom(y.prenom) === slugPrenom(x.prenom)); return memes.length > 1 ? ` ${memes.indexOf(x) + 1}` : ""; };
+  html += `<div class="filtres">${joueurs.map((x) => `<button type="button" class="filtre ${x.uid === j.uid ? "actif" : ""}" data-a="coach-joueur" data-uid="${echapper(x.uid)}">${echapper(x.prenom)}${numero(x) ? `<sup>${numero(x)}</sup>` : ""}${x.source === "classeur" ? " 📄" : ""}</button>`).join("")}</div>
     ${blocTableauJoueur(j)}
     <section class="bloc pr-bloc consignes-admin">
       <h2 class="bloc-titre">⭐ Exos pour ${echapper(j.prenom)}</h2>
@@ -903,6 +935,7 @@ function vueCoachJoueur() {
     ${blocDistances(j)}
     ${blocRecords(j.hist, `📈 Progrès de ${echapper(j.prenom)}`, { coach: true })}
     ${blocAjouterScore(j)}
+    ${blocRenommer(j, joueurs)}
     <section class="bloc pr-bloc">
       <button type="button" class="bouton danger pleine-largeur" data-a="coach-supprimer">🗑 Retirer ${echapper(j.prenom)}${j.source === "classeur" ? " 📄" : ""} du groupe</button>
       <p class="petit">Efface ses scores du groupe (pas ceux de son téléphone). S'il utilise encore le site, il réapparaîtra dès qu'il jouera un exo.</p>
@@ -1136,9 +1169,31 @@ async function actionCoach(a, bouton) {
     afficherMessage(messageCoach);
     return chargerGroupe();
   }
+  if (a === "coach-renommer") {
+    const j = groupeDonnees.bilans.find((b) => b.uid === joueurCoach);
+    const champ = document.getElementById("nouveau-prenom");
+    const nouveau = champ ? champ.value.trim().replace(/\s+/g, " ").slice(0, 30) : "";
+    if (!j || !nouveau || nouveau === j.prenom) return;
+    const pris = groupeDonnees.bilans.some((b) => b.uid !== j.uid && slugPrenom(b.prenom) === slugPrenom(nouveau));
+    if (pris) { messageCoach = `« ${nouveau} » est déjà le prénom d'un autre joueur : choisis-en un autre (ex. « Tom I », « Tom L »).`; return afficherVue(); }
+    if (!(await demanderConfirmation(`Renommer « ${j.prenom} » en « ${nouveau} » ?`, "Oui, renommer"))) return;
+    // 1. Son bilan (classements, espace coachs, rapports) ; 2. ses consignes, pour que SON téléphone prenne le nouveau prénom
+    let erreur = await importerBilans([{ ...j, prenom: nouveau }]);   // base.js
+    if (!erreur && j.source !== "classeur") {
+      const c = groupeDonnees.consignes[j.uid] || normaliserConsignes(null);
+      erreur = await ecrireConsignes(j.uid, { ...c, prenom: nouveau });
+    }
+    messageCoach = erreur || `✅ ${j.prenom} s'appelle maintenant « ${nouveau} ».${j.source !== "classeur" ? " Son téléphone prendra le nouveau prénom à sa prochaine ouverture du site." : ""}`;
+    afficherMessage(messageCoach);
+    return chargerGroupe();
+  }
   if (a === "coach-supprimer") {
     const j = groupeDonnees.bilans.find((b) => b.uid === joueurCoach);
-    if (!j || !(await demanderConfirmation(`Retirer ${j.prenom}${j.source === "classeur" ? " (historique importé)" : ""} du groupe ?`, "Oui, retirer"))) return;
+    // On dit ce qui sera effacé (scores, questionnaires de forme) avant de confirmer
+    const nScores = j ? Object.values(j.exos).reduce((t, e) => t + e.n, 0) : 0;
+    const nForme = j ? formeDe(j).reponses.length : 0;
+    const contenu = j ? ` Il a ${nScores} score${nScores > 1 ? "s" : ""} cette année${formesCoach && !formesCoach.erreur ? ` et ${nForme} questionnaire${nForme > 1 ? "s" : ""} de forme` : ""} : tout sera effacé.` : "";
+    if (!j || !(await demanderConfirmation(`Retirer ${j.prenom}${j.source === "classeur" ? " (historique importé)" : ""} du groupe ?${contenu}`, "Oui, retirer"))) return;
     messageCoach = await supprimerJoueur(j.uid);
     joueurCoach = null;
     return chargerGroupe();
