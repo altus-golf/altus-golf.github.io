@@ -1520,3 +1520,12 @@ body.rapport-ouvert { overflow: hidden; }
 @media (max-width: 599.98px) {
   .liste-surveiller li { grid-template-columns: 1fr; gap: 4px; }
 }
+
+/* ---------- 🪜 Ladder (12/12/2026) ---------- */
+.ladder-choix { display: flex; gap: 12px; flex-wrap: wrap; margin: 8px 0; }
+.ladder-choix label { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.ladder-choix select { min-width: 96px; }
+.ladder-cible { margin: 18px 0 6px; font-family: var(--police-titres); font-size: 3rem; font-weight: 700; line-height: 1; text-align: center; }
+.ladder-cible small { display: block; margin-top: 6px; font-size: 0.95rem; font-weight: 600; color: var(--texte-doux); }
+.ladder-boutons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0; }
+.ladder-boutons .bouton { min-height: 64px; font-size: 1.05rem; }

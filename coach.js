@@ -339,7 +339,7 @@ function vueCoachEquipe() {
     if (metriqueEquipe === "m30") return moyenneListe([].concat(...donnees.map((x) => x.scores[it.id].filter(([d]) => d >= depuisJours(30)))));
     const s = donnees.map((x) => statsAnnee(x.j, it.id)).filter(Boolean);
     if (!s.length) return null;
-    if (metriqueEquipe === "record") return Math.max(...s.map((e) => e.record));
+    if (metriqueEquipe === "record") return meilleurScore(it.id, s.map((e) => e.record));   // scores.js
     if (metriqueEquipe === "n") return s.reduce((t, e) => t + e.n, 0);
     return s.reduce((t, e) => t + e.moy * e.n, 0) / s.reduce((t, e) => t + e.n, 0);
   });
@@ -351,7 +351,9 @@ function vueCoachEquipe() {
         <thead><tr><th>Joueur</th>${items.map((it) => `<th>${echapper(titreCourt(it)).replace("\n", "<br>")}<br><small>${echapper(it.unite)}</small></th>`).join("")}</tr></thead>
         <tbody>${donnees.map((x, r) => `<tr><td>${boutonJoueur(x.j)}</td>${grille[r].map((v, k) => {
           if (v === null) return `<td class="nombre vide">·</td>`;
-          const [mi, ma] = bornes[k], t = ma > mi ? (v - mi) / (ma - mi) : 1;
+          // Score « moins = mieux » (Ladder) : le plus petit est le meilleur (sauf pour le nombre de scores)
+          const [mi, ma] = bornes[k], inverse = items[k].moinsMieux && metriqueEquipe !== "n";
+          const t = ma > mi ? (inverse ? (ma - v) / (ma - mi) : (v - mi) / (ma - mi)) : 1;
           return `<td class="nombre" style="${fondDegrade(t)}">${t === 1 ? "<strong>" : ""}${metriqueEquipe === "n" ? v : texte1(v)}${t === 1 ? "</strong>" : ""}</td>`;
         }).join("")}</tr>`).join("")}</tbody>
         <tfoot><tr><th>Groupe</th>${groupe.map((v) => `<th class="nombre">${v === null ? "—" : metriqueEquipe === "n" ? v : texte1(v)}</th>`).join("")}</tr></tfoot>
@@ -362,8 +364,8 @@ function vueCoachEquipe() {
 
 /* ---------- 🏆 Classements : 30 derniers jours ET année ---------- */
 // Podium (3 premiers) + « Voir le classement complet » (app.js : classementComplet) ; cle = exo + période
-function podiumCoach(lignes, minimum, cle) {
-  const p = lignes.filter((x) => x.n >= minimum && x.moy !== null).sort((a, b) => b.moy - a.moy || b.n - a.n || a.prenom.localeCompare(b.prenom, "fr"));
+function podiumCoach(lignes, minimum, cle, moinsMieux = false) {
+  const p = lignes.filter((x) => x.n >= minimum && x.moy !== null).sort((a, b) => (moinsMieux ? a.moy - b.moy : b.moy - a.moy) || b.n - a.n || a.prenom.localeCompare(b.prenom, "fr"));
   const pasClasses = lignes.filter((x) => x.n > 0 && x.n < minimum).sort((a, b) => a.prenom.localeCompare(b.prenom, "fr")).map((x) => `${x.prenom} (${x.n})`);
   return p.length || pasClasses.length
     ? `<div class="classement-court">${classementComplet(cle, p.map((x) => ({ nom: x.prenom, valeur: `${texte1(x.moy)} <small>· ${x.n} fois</small>`, moi: false })), { nonClasses: pasClasses })}</div>`
@@ -377,14 +379,14 @@ function vueCoachClassements() {
       const l30 = donnees.map((x) => { const l = x.scores[it.id].filter(([d]) => d >= depuisJours(30)); return { prenom: nomCoach(x.j), n: l.length, moy: moyenneListe(l) }; });
       const lA = donnees.map((x) => { const s = statsAnnee(x.j, it.id); return { prenom: nomCoach(x.j), n: s ? s.n : 0, moy: s ? s.moy : null, s }; });
       const tout30 = [].concat(...donnees.map((x) => x.scores[it.id].filter(([d]) => d >= depuisJours(30))));
-      const rec = lA.filter((x) => x.s).sort((a, b) => b.s.record - a.s.record || a.s.recordD.localeCompare(b.s.recordD))[0];
+      const rec = lA.filter((x) => x.s).sort((a, b) => (it.moinsMieux ? a.s.record - b.s.record : b.s.record - a.s.record) || a.s.recordD.localeCompare(b.s.recordD))[0];
       const min30 = it.id === "pelz-total" ? 1 : 2, minA = it.id === "pelz-total" ? 1 : 3;
       return `<section class="bloc pr-bloc">
         <h2 class="bloc-titre">${echapper(it.titre)} <small>${echapper(it.unite)}</small></h2>
         <p class="bloc-info">Moyenne du groupe sur 30 jours : ${texte1(moyenneListe(tout30))}${rec ? ` · ⭐ Record de l'année : <strong>${texte1(rec.s.record)}</strong> par ${echapper(rec.prenom)} (${echapper(dateLisible(rec.s.recordD))})` : ""}</p>
         <div class="deux-colonnes">
-          <div><h3>30 derniers jours <small>(${min30} score${min30 > 1 ? "s" : ""} min.)</small></h3>${podiumCoach(l30, min30, `c30-${it.id}`)}</div>
-          <div><h3>Année ${anneeEnCours()} <small>(${minA} score${minA > 1 ? "s" : ""} min.)</small></h3>${podiumCoach(lA, minA, `can-${it.id}`)}</div>
+          <div><h3>30 derniers jours <small>(${min30} score${min30 > 1 ? "s" : ""} min.)</small></h3>${podiumCoach(l30, min30, `c30-${it.id}`, it.moinsMieux)}</div>
+          <div><h3>Année ${anneeEnCours()} <small>(${minA} score${minA > 1 ? "s" : ""} min.)</small></h3>${podiumCoach(lA, minA, `can-${it.id}`, it.moinsMieux)}</div>
         </div>
       </section>`;
     }).join("")}`;

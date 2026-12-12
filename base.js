@@ -209,7 +209,10 @@ function baseDemo() {
       const liste = [];
       for (let i = 0; i < 6 + ((k * 3 + id.length) % 9); i++) {
         const d = dateEnTexte(ajouterJours(new Date(), -((i * 11 + k * 5) % 300)));
-        liste.push([d, Math.round(scoreMaxi(id) * Math.min(1, Math.max(0.1, niveau + (Math.random() - 0.5) * 0.3)))]);
+        const part = Math.min(1, Math.max(0.1, niveau + (Math.random() - 0.5) * 0.3));
+        const it = itemDe(id);
+        // Score « moins = mieux » (Ladder) : entre le minimum possible et 2 fois plus de balles
+        liste.push([d, it && it.moinsMieux ? Math.round(it.ideal * (2 - part)) : Math.round(scoreMaxi(id) * part)]);
       }
       hist[id] = liste.sort((a, b) => a[0].localeCompare(b[0]));
     });
@@ -233,7 +236,7 @@ function calculerBilanDepuis(uid, prenom, hist, semaine, defi, limite = 30) {
     const dans = liste.filter(([d]) => d.startsWith(annee));
     if (!dans.length) continue;
     const vals = dans.map(([, v]) => v);
-    const record = Math.max(...vals);
+    const record = meilleurScore(id, vals);   // scores.js : le plus bas pour un score « moins = mieux » (Ladder)
     exos[id] = { n: vals.length, moy: Math.round(10 * vals.reduce((t, v) => t + v, 0) / vals.length) / 10, record, recordD: dans.find(([, v]) => v === record)[0] };
   }
   return { uid, prenom, maj: dateEnTexte(new Date()), annee: Number(annee), exos, hist: mapObjet(hist, (l) => l.slice(-limite)), semaine, defi };
@@ -695,6 +698,7 @@ function normaliserSauvegarde(x) {
     effaces: (Array.isArray(d.effaces) ? d.effaces : []).filter((t) => nombreOk(t, 1e13) || (typeof t === "string" && /^[a-z0-9-]{1,40}\|\d{1,14}$/.test(t))).slice(-1000),
     effacesCoach: (Array.isArray(d.effacesCoach) ? d.effacesCoach : []).filter((t) => nombreOk(t, 1e13)).slice(-300),
     tours: normaliserToursSauvegarde(d.tours),
+    ladders: normaliserLadders(d.ladders),   // exos-altus.js : historique des Ladders (12/12/2026)
     tpi: lienTpiValide(d.tpi) ? d.tpi : "",
     tpiMaj: nombreOk(d.tpiMaj, 1e13) ? d.tpiMaj : 0,
   };

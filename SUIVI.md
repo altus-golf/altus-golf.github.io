@@ -219,3 +219,9 @@
 - 5 entrées au lieu de 12 onglets : ☀️ Aujourd'hui (« Le jour » sur téléphone), 👥 Groupe (Semaine, Équipe, Classements, Pelz, Matchs, Distances), 👤 Joueur, 💪 Physique (Forme, Prépa), ⚙️ Gestion (À vérifier, Calendrier, Défis et rapports) ; les anciens onglets = rubriques en haut de la page.
 - ☀️ Aujourd'hui (nouvel écran d'ouverture) : formes remplies, joueurs à surveiller (signaux côte à côte : forme, sommeil 7 j, balles d'hier ; mêmes repères que Forme, pas de score de risque), formes manquantes, commentaires, ce que chacun a fait hier, à relancer, 14 prochains jours, à faire côté gestion.
 - 👤 Fiche joueur unique : 6 chiffres clés + « Rapport du mois (PDF) », puis sections repliables (petit jeu, forme et charge, prépa, mesures, matchs, à venir, exos donnés, corrections) ; 3 sections « À construire » : résultats de compétition, objectifs et observations du coach, assiduité. Testé en démo (téléphone et ordinateur).
+
+## 12/12/2026 — v92 : 🪜 Ladder (Trackman)
+- Nouvel exo « Ladder » (Long jeu) : choix des distances (de 5 en 5, Ladder de base 50-100 m), montante puis descendante, la balle doit tomber à moins de 3 m pour passer à la distance suivante ; score = nombre de balles (moins = mieux).
+- Seul le 50-100 m a un classement (« Ladder 50-100 m ») ; tous les Ladders (autres distances comprises) sont gardés avec leurs distances : 📈 Moi > Mes Ladders, et fiche du joueur côté coach > 🪜 Ladder.
+- Records, classements, espace coachs, rapport Excel et rapports imprimés savent maintenant qu'un score « en balles » est meilleur quand il est plus bas.
+- Testé en mode démo (Playwright). Rapport Excel pas testable ici (outil bloqué par le réseau de l'environnement).

@@ -229,7 +229,8 @@ const EXOS_ATTENDUS_SEMAINE = 15;   // engagement ALTUS : environ 15 exos par se
 const SEUIL_EVOLUTION_POINTS = 5;   // écart de niveau (en points de %) en dessous duquel on dit « stable »
 
 // Niveau d'un exo = moyenne des scores en % du score maximum (pour comparer des exos notés /6, /40, /100…)
-const niveauPct = (it, l) => (l.length ? (moyenneRapport(l) / it.max) * 100 : null);
+// Score « moins = mieux » (Ladder, en balles) : niveau = minimum possible ÷ moyenne (100 % = une balle par distance)
+const niveauPct = (it, l) => (!l.length ? null : it.moinsMieux ? Math.min(100, (it.ideal / moyenneRapport(l)) * 100) : (moyenneRapport(l) / it.max) * 100);
 // Flèche + mot (jamais la couleur seule)
 function evolutionRapport(ecart) {
   if (ecart === null || ecart === undefined) return `<span class="rap-evo">pas de comparaison</span>`;

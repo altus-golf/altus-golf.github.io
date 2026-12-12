@@ -60,6 +60,20 @@ TESTS_CENTER.forEach(([id, nom]) => FICHES_ALTUS.push({
   regles: `Test Center « ${nom} » sur Trackman.\nÀ la fin du test, entre le score donné par Trackman.`,
 }));
 
+// 🪜 Ladder au Trackman (demandé par l'utilisateur, 12/12/2026) : le joueur choisit de combien à
+// combien de mètres (de 5 en 5), puis monte et redescend ; il faut faire tomber la balle à moins
+// de 3 m de la distance visée pour passer à la suivante. Score = nombre de balles (moins = mieux).
+// Le Ladder « basique » 50-100 m a un classement (item tc-ladder) ; les autres distances sont
+// gardées à part (historique `ladders`, sans classement) — choix de l'utilisateur.
+const LADDER_BASIQUE = [50, 100];
+const LADDER_PAS = 5;
+const LADDER_TOLERANCE = 3;
+const LADDER_MIN = 10, LADDER_MAX = 250;   // distances proposées dans les menus
+FICHES_ALTUS.push({
+  id: "ladder", titre: "Ladder", type: "Trackman", longJeu: true, ladder: true,
+  regles: `Au Trackman. Choisis de combien à combien de mètres (de ${LADDER_PAS} m en ${LADDER_PAS} m) : Ladder de base = ${LADDER_BASIQUE[0]} à ${LADDER_BASIQUE[1]} m.\nEn montant puis en descendant (${LADDER_BASIQUE[0]}, ${LADDER_BASIQUE[0] + LADDER_PAS}… ${LADDER_BASIQUE[1]}, puis ${LADDER_BASIQUE[1] - LADDER_PAS}… ${LADDER_BASIQUE[0]}) : la balle doit tomber à moins de ${LADDER_TOLERANCE} m de la distance pour passer à la suivante, sinon on rejoue la même.\nScore : le nombre de balles qu'il a fallu (moins = mieux). Seul le ${LADDER_BASIQUE[0]}-${LADDER_BASIQUE[1]} m a un classement.`,
+});
+
 // Technique (demandé par le coach, 20/11/2026) : exos PERSONNELS, seulement quand
 // un coach les donne à un joueur (pas dans l'onglet Exos, pas de score ni de classement).
 // Le coach fixe une durée (minutes) OU un nombre de balles ; à la fin, le joueur
@@ -184,6 +198,8 @@ const ITEMS_ALTUS = [
   { id: "snail-3-10-feet", titre: "Snail 3-10 ft", fiche: "snail-3-10-feet", unite: "/ 8", max: 8 },
   { id: "leap-frog", titre: "Leap Frog", fiche: "leap-frog", unite: "balles", max: 15 },
   ...TESTS_CENTER.map(([id, nom]) => ({ id, titre: `Test Center ${nom}`, fiche: id, unite: "/ 100", max: 100 })),
+  // Ladder de base : nombre de balles, MOINS = MIEUX (SCORES_PLUS_BAS_MIEUX, scores.js) ; max = garde-fou
+  { id: "tc-ladder", titre: `Ladder ${LADDER_BASIQUE[0]}-${LADDER_BASIQUE[1]} m`, fiche: "ladder", unite: "balles", max: 300, moinsMieux: true, ideal: etapesLadder(LADDER_BASIQUE[0], LADDER_BASIQUE[1]).length },   // ideal = 1 balle par distance
 ];
 ITEMS_ALTUS.forEach((it) => { UNITES_SCORE[it.id] = it.unite; });
 
@@ -425,6 +441,137 @@ document.addEventListener("click", async (e) => {
   await actionPelz(bouton.dataset.a, bouton);
   if (bouton.dataset.a === "pelz-commencer") afficherPelz();
 });
+
+/* ---------- 🪜 Ladder (12/12/2026) ---------- */
+
+// Distances jouées dans l'ordre : de → a puis a → de (montante descendante)
+function etapesLadder(de, a) {
+  const montee = [];
+  for (let x = de; x <= a; x += LADDER_PAS) montee.push(x);
+  return [...montee, ...montee.slice(0, -1).reverse()];
+}
+const estLadderBasique = (de, a) => de === LADDER_BASIQUE[0] && a === LADDER_BASIQUE[1];
+// Historique de tous les Ladders (de base et autres distances) : [{ t, d, de, a, balles }]
+function normaliserLadders(l) {
+  return (Array.isArray(l) ? l : []).filter((x) => x && jourValide(x.d) && Number.isInteger(x.de) && Number.isInteger(x.a)
+    && x.de >= LADDER_MIN && x.a <= LADDER_MAX && x.de < x.a && Number.isInteger(x.balles) && x.balles > 0 && x.balles <= 1000)
+    .map((x) => ({ t: Number(x.t) || 0, d: x.d, de: x.de, a: x.a, balles: x.balles })).slice(-300);
+}
+function mesLadders() { return normaliserLadders(lireStockage("ladders", [], PREFIXE_SCORES)); }
+function ladderEnCours() {
+  const t = lireStockage("ladderEnCours", null, PREFIXE_SCORES);
+  return t && Number.isInteger(t.de) && Number.isInteger(t.a) && Array.isArray(t.coups) ? t : null;
+}
+const texteLadder = (x) => `${x.de}-${x.a} m`;
+
+// Zone sur la carte : choix des distances + derniers Ladders
+function zoneLadder() {
+  const choix = lireStockage("ladderChoix", null, PREFIXE_SCORES) || {};
+  const de = Number.isInteger(choix.de) ? choix.de : LADDER_BASIQUE[0], a = Number.isInteger(choix.a) ? choix.a : LADDER_BASIQUE[1];
+  const options = (v) => { let h = ""; for (let x = LADDER_MIN; x <= LADDER_MAX; x += LADDER_PAS) h += `<option value="${x}" ${x === v ? "selected" : ""}>${x} m</option>`; return h; };
+  const enCours = ladderEnCours();
+  const derniers = mesLadders().slice(-3).reverse();
+  return `<div class="zone-ladder">
+    ${enCours ? `<button type="button" class="bouton principal pleine-largeur" data-a="ladder-reprendre">🪜 Reprendre : ${echapper(texteLadder(enCours))} (${enCours.coups.length} balle${enCours.coups.length > 1 ? "s" : ""})</button>` : ""}
+    <div class="ladder-choix">
+      <label>De <select id="ladder-de" aria-label="Distance de départ">${options(de)}</select></label>
+      <label>à <select id="ladder-a" aria-label="Distance la plus longue">${options(a)}</select></label>
+    </div>
+    <p class="petit">Ladder de base : ${LADDER_BASIQUE[0]} à ${LADDER_BASIQUE[1]} m (le seul avec un classement).</p>
+    <button type="button" class="bouton principal" data-a="ladder-commencer">Commencer</button>
+    ${derniers.length ? `<p class="petit">Derniers : ${derniers.map((x) => `${echapper(texteLadder(x))} en <strong>${x.balles} balles</strong> (${echapper(dateLisible(x.d))})`).join(" · ")}</p>` : ""}
+  </div>`;
+}
+
+function afficherLadder() {
+  const zone = document.getElementById("trefle-jeu");
+  const t = ladderEnCours();
+  if (!t) { zone.hidden = true; return; }
+  const etapes = etapesLadder(t.de, t.a);
+  const reussies = t.coups.filter(Boolean).length;
+  const cible = etapes[reussies];
+  const sens = reussies < etapes.indexOf(t.a) ? "↗ en montant" : reussies === etapes.indexOf(t.a) ? "⬆ le plus loin" : "↘ en descendant";
+  zone.innerHTML = `<div class="trefle-contenu">
+    <div class="trefle-haut"><h2 class="bloc-titre">🪜 Ladder ${echapper(texteLadder(t))}</h2>
+      <button type="button" class="bouton" data-a="ladder-fermer">Fermer</button></div>
+    <p class="petit">Fais tomber la balle à moins de ${LADDER_TOLERANCE} m de la distance (Trackman).</p>
+    <p class="ladder-cible">${cible} m <small>${sens}</small></p>
+    <p class="pelz-compteur">Distance ${reussies + 1} / ${etapes.length} · <strong>${t.coups.length} balle${t.coups.length > 1 ? "s" : ""}</strong></p>
+    <div class="ladder-boutons">
+      <button type="button" class="bouton principal" data-a="ladder-reussi">✅ Dans les ${LADDER_TOLERANCE} m</button>
+      <button type="button" class="bouton" data-a="ladder-rate">❌ Raté</button>
+    </div>
+    <div class="actions">
+      ${t.coups.length ? `<button type="button" class="bouton pleine-largeur" data-a="ladder-annuler">↶ Annuler la dernière balle</button>` : ""}
+      <button type="button" class="bouton pleine-largeur" data-a="ladder-abandonner">Abandonner</button>
+    </div>
+  </div>`;
+  zone.hidden = false;
+}
+
+async function actionLadder(a) {
+  let t = ladderEnCours();
+  if (a === "ladder-reprendre") return afficherLadder();
+  if (a === "ladder-fermer") { document.getElementById("trefle-jeu").hidden = true; return afficherVue(); }
+  if (a === "ladder-commencer") {
+    const de = Number(document.getElementById("ladder-de").value), aa = Number(document.getElementById("ladder-a").value);
+    if (!(de < aa)) return afficherMessage("La 2e distance doit être plus longue que la 1re.");
+    if (t && t.coups.length && !(await demanderConfirmation(`Un Ladder ${texteLadder(t)} est en cours : l'abandonner ?`, "Oui, l'abandonner"))) return;
+    ecrireStockage("ladderChoix", { de, a: aa }, PREFIXE_SCORES);
+    t = { de, a: aa, coups: [] };
+  }
+  if (a === "ladder-abandonner") {
+    if (!(await demanderConfirmation("Abandonner ce Ladder ? Les balles notées seront effacées.", "Oui, abandonner"))) return;
+    ecrireStockage("ladderEnCours", null, PREFIXE_SCORES);
+    document.getElementById("trefle-jeu").hidden = true;
+    return afficherVue();
+  }
+  if (!t) return;
+  if (a === "ladder-reussi") t.coups.push(true);
+  if (a === "ladder-rate") t.coups.push(false);
+  if (a === "ladder-annuler") t.coups.pop();
+  ecrireStockage("ladderEnCours", t, PREFIXE_SCORES);
+  if (t.coups.filter(Boolean).length >= etapesLadder(t.de, t.a).length) return terminerLadder(t);
+  afficherLadder();
+}
+
+// Toutes les distances réussies : on garde le nombre de balles
+function terminerLadder(t) {
+  const balles = t.coups.length;
+  ecrireStockage("ladderEnCours", null, PREFIXE_SCORES);
+  document.getElementById("trefle-jeu").hidden = true;
+  const l = mesLadders();
+  l.push({ t: Date.now(), d: dateEnTexte(new Date()), de: t.de, a: t.a, balles });
+  ecrireStockage("ladders", normaliserLadders(l), PREFIXE_SCORES);
+  let record = "";
+  if (estLadderBasique(t.de, t.a)) {
+    const avant = (lireScores()["tc-ladder"] || []).map((x) => x.v);
+    enregistrerScoreSansSuite("tc-ladder", balles);   // classement (moins = mieux)
+    if (avant.length && balles < Math.min(...avant)) record = "\n🏆 Nouveau record !";
+  }
+  apresUnExo("ladder");   // app.js : bilan + sauvegarde (avec l'historique des Ladders)
+  alert(`🪜 Ladder ${texteLadder(t)} : ${balles} balles (${etapesLadder(t.de, t.a).length} distances).${record}`);
+}
+
+document.addEventListener("click", async (e) => {
+  const bouton = e.target.closest("[data-a^='ladder-']");
+  if (!bouton) return;
+  await actionLadder(bouton.dataset.a);
+  if (bouton.dataset.a === "ladder-commencer") afficherLadder();
+});
+
+// Liste des Ladders (📈 Moi et espace coachs)
+function blocLaddersListe(l, titre) {
+  if (!l.length) return "";
+  const lignes = [...l].reverse().slice(0, 20);
+  return `<section class="bloc pr-bloc">
+    <h2 class="bloc-titre">${titre}</h2>
+    <div class="tableau-defilant"><table class="tableau-admin tableau-coach">
+      <thead><tr><th>Date</th><th>Distances</th><th>Balles</th></tr></thead>
+      <tbody>${lignes.map((x) => `<tr><td>${echapper(dateLisible(x.d))}</td><td>${echapper(texteLadder(x))}${estLadderBasique(x.de, x.a) ? " <small>(de base)</small>" : ""}</td><td class="nombre"><strong>${x.balles}</strong> <small>/ ${etapesLadder(x.de, x.a).length} distances</small></td></tr>`).join("")}</tbody>
+    </table></div>
+  </section>`;
+}
 
 // Onglet Exos : seulement les boutons pour jouer ; les moyennes et le tableau par distance
 // sont dans 📈 Moi (choix de l'utilisateur, 20/11/2026). On masque tableauStats le temps de

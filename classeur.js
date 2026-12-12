@@ -458,9 +458,9 @@ function pelzSemaineRapport(scores, lundi) {
 }
 
 // Classement : moyenne par joueur sur la période, avec un minimum de scores
-function podium(lignes, minimum) {
+function podium(lignes, minimum, moinsMieux = false) {
   return lignes.filter((x) => x.l.length >= minimum).map((x) => ({ prenom: x.prenom, moy: moyenneDe(x.l), n: x.l.length }))
-    .sort((a, b) => b.moy - a.moy || b.n - a.n || a.prenom.localeCompare(b.prenom, "fr")).slice(0, 3)
+    .sort((a, b) => (moinsMieux ? a.moy - b.moy : b.moy - a.moy) || b.n - a.n || a.prenom.localeCompare(b.prenom, "fr")).slice(0, 3)
     .map((p) => `${p.prenom} – ${texteNote(p.moy)}`);
 }
 
@@ -555,7 +555,8 @@ async function telechargerRapport() {
     const debutAnnee = `${annee}-01-01`;
     const sur30 = (l) => l.filter(([d]) => d >= depuis30);
     const surAnnee = (l) => l.filter(([d]) => d >= debutAnnee);
-    const maxDe = (l) => (l.length ? Math.max(...l.map(([, v]) => v)) : null);
+    const maxDe = (l, it) => (l.length ? meilleurScore(it.id, l.map(([, v]) => v)) : null);   // record (le plus bas pour le Ladder)
+    const MEILLEURIFS = (it) => (it.moinsMieux ? "_xlfn.MINIFS" : "_xlfn.MAXIFS");
     const ar = (v) => (v === null ? "" : arrondi1(v));
 
     const classeur = new ExcelJS.Workbook();
@@ -681,12 +682,12 @@ async function telechargerRapport() {
     fe.getRow(4).hidden = true;
     ligneEnTete(fe, 6, ["Joueur", "Scores (année)", "Dernière saisie", "Scores 7 derniers jours", ...items.map((it) => `${titreCourt(it)}\n/${it.max}`)]);
     fe.getRow(6).height = 64;
-    const choix = (crit, cle, l) => {
+    const choix = (crit, cle, l, it) => {
       // crit = critères COUNTIFS/AVERAGEIFS communs ; l = scores pour le résultat déjà calculé (1er indicateur)
       const f = `IFERROR(CHOOSE(MATCH($B$3,{"${INDICATEURS_EQUIPE.join('","')}"},0),` +
         `AVERAGEIFS(${SE},${crit}${SD},${cle},${SA},">="&(${REF}-30)),` +
         `AVERAGEIFS(${SE},${crit}${SD},${cle},${SA},">="&${Y0}),` +
-        `IF(COUNTIFS(${crit}${SD},${cle},${SA},">="&${Y0})=0,"",_xlfn.MAXIFS(${SE},${crit}${SD},${cle},${SA},">="&${Y0})),` +
+        `IF(COUNTIFS(${crit}${SD},${cle},${SA},">="&${Y0})=0,"",${MEILLEURIFS(it)}(${SE},${crit}${SD},${cle},${SA},">="&${Y0})),` +
         `IF(COUNTIFS(${crit}${SD},${cle},${SA},">="&${Y0})=0,"",COUNTIFS(${crit}${SD},${cle},${SA},">="&${Y0}))),"")`;
       const l30 = sur30(l);
       return [f, l30.length ? arrondi1(moyenneDe(l30)) : ""];
@@ -705,7 +706,7 @@ async function telechargerRapport() {
       formule(fe.getCell(r, 4), `COUNTIFS(${SB},${cJ},${SA},">="&(${REF}-6))`, tousJ.filter(([d]) => d >= depuis7).length);
       items.forEach((it, k) => {
         const col = lettreCol(C0 + k);
-        const [f, res] = choix(`${SB},${cJ},`, `${col}$4`, x.scores[it.id]);
+        const [f, res] = choix(`${SB},${cJ},`, `${col}$4`, x.scores[it.id], it);
         formule(fe.getCell(r, C0 + k), f, res, "0.0;-0.0;0");
       });
       for (let c = 1; c < C0 + items.length; c++) { const cc = fe.getCell(r, c); cc.border = bordXL; if (c > 1) cc.alignment = { horizontal: "center" }; }
@@ -714,7 +715,7 @@ async function telechargerRapport() {
     ligneValeurs(fe, RG, ["Groupe"]);
     items.forEach((it, k) => {
       const col = lettreCol(C0 + k);
-      const [f, res] = choix("", `${col}$4`, [].concat(...donnees.map((x) => x.scores[it.id])));
+      const [f, res] = choix("", `${col}$4`, [].concat(...donnees.map((x) => x.scores[it.id])), it);
       formule(fe.getCell(RG, C0 + k), f, res, "0.0;-0.0;0");
     });
     for (let c = 1; c < C0 + items.length; c++) {
@@ -758,7 +759,7 @@ async function telechargerRapport() {
       ff.getCell(r, 2).alignment = { horizontal: "left", vertical: "middle" };
       const l = j0 ? j0.scores[it.id] : [], lA = surAnnee(l), l30 = sur30(l);
       const g30 = sur30([].concat(...donnees.map((x) => x.scores[it.id])));
-      const rec = maxDe(lA);
+      const rec = maxDe(lA, it);
       const dRec = rec === null ? "" : lA.filter(([, v]) => v === rec).map(([d]) => d).sort()[0];
       const dernier = l.length ? l[l.length - 1][0] : "";
       const moyJour = dernier ? moyenneDe(l.filter(([d]) => d === dernier)) : null;
@@ -766,7 +767,7 @@ async function telechargerRapport() {
       formule(ff.getCell(r, 4), `COUNTIFS(${SB},${P},${SD},${K},${SA},">="&${Y0})`, lA.length);
       formule(ff.getCell(r, 5), `IFERROR(AVERAGEIFS(${SE},${SB},${P},${SD},${K},${SA},">="&(${REF}-30)),"")`, ar(m30), "0.0");
       formule(ff.getCell(r, 6), `IFERROR(AVERAGEIFS(${SE},${SB},${P},${SD},${K},${SA},">="&${Y0}),"")`, lA.length ? arrondi1(moyenneDe(lA)) : "", "0.0");
-      formule(ff.getCell(r, 7), `IF(D${r}=0,"",_xlfn.MAXIFS(${SE},${SB},${P},${SD},${K},${SA},">="&${Y0}))`, rec === null ? "" : rec, "0.0;-0.0;0");
+      formule(ff.getCell(r, 7), `IF(D${r}=0,"",${MEILLEURIFS(it)}(${SE},${SB},${P},${SD},${K},${SA},">="&${Y0}))`, rec === null ? "" : rec, "0.0;-0.0;0");
       formule(ff.getCell(r, 8), `IF(G${r}="","",_xlfn.MINIFS(${SA},${SB},${P},${SD},${K},${SE},G${r},${SA},">="&${Y0}))`, dRec ? versDateExcel(dRec) : "", "dd/mm/yyyy");
       formule(ff.getCell(r, 10), `IF(COUNTIFS(${SB},${P},${SD},${K})=0,"",_xlfn.MAXIFS(${SA},${SB},${P},${SD},${K}))`, dernier ? versDateExcel(dernier) : "", "dd/mm/yyyy");
       formule(ff.getCell(r, 9), `IF(J${r}="","",AVERAGEIFS(${SE},${SB},${P},${SD},${K},${SA},J${r}))`, ar(moyJour), "0.0;-0.0;0");
@@ -825,9 +826,9 @@ async function telechargerRapport() {
       const parJA = donnees.map((x) => ({ prenom: x.nom, l: surAnnee(x.scores[it.id]) }));
       const tout30 = [].concat(...parJ30.map((p) => p.l)), toutA = [].concat(...parJA.map((p) => p.l));
       const min30 = it.id === "pelz-total" ? 1 : 2, minA = it.id === "pelz-total" ? 1 : 3;
-      const p30 = podium(parJ30, min30), pA = podium(parJA, minA);
+      const p30 = podium(parJ30, min30, it.moinsMieux), pA = podium(parJA, minA, it.moinsMieux);
       let rec = null;
-      parJA.forEach((p) => p.l.forEach(([d, v]) => { if (!rec || v > rec.v || (v === rec.v && d < rec.d)) rec = { prenom: p.prenom, d, v }; }));
+      parJA.forEach((p) => p.l.forEach(([d, v]) => { if (!rec || meilleurQue(it.id, v, rec.v) || (v === rec.v && d < rec.d)) rec = { prenom: p.prenom, d, v }; }));
       const r = 5 + i;
       ligneValeurs(fc, r, [categorieRapport(it.id), it.titre, it.unite, tout30.length ? arrondi1(moyenneDe(tout30)) : "", p30[0] || "", p30[1] || "", p30[2] || "",
         toutA.length ? arrondi1(moyenneDe(toutA)) : "", pA[0] || "", pA[1] || "", pA[2] || "", rec ? `${texteNote(rec.v)} – ${rec.prenom} (${dateRapport(rec.d)})` : ""]);

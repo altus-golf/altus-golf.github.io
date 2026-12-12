@@ -48,6 +48,7 @@ function exosDeLaSemaine() {
   const scores = lireScores();
   PELZ_SITUATIONS.forEach((s) => { n += (scores["pelz-" + s.id] || []).filter((x) => x.d >= lundi).length; });
   FICHES_ALTUS.filter((f) => f.saisie).forEach((f) => { n += (scores[f.id] || []).filter((x) => x.d >= lundi).length; });
+  n += mesLadders().filter((x) => x.d >= lundi).length;   // Ladders, toutes distances (exos-altus.js)
   const techniques = lireStockage("techniques", [], PREFIXE_SCORES);   // techniques faites (exos-altus.js)
   n += (Array.isArray(techniques) ? techniques : []).filter((x) => x && x.d >= lundi).length;
   return n;
@@ -189,6 +190,12 @@ async function restaurerDepuisEnLigne() {
       ajoutes += tours.length - gardes.length;
     }
   }
+  // Ladders (exos-altus.js) : ceux joués sur un autre téléphone, repérés par leur heure
+  if (sauvegarde && sauvegarde.ladders.length) {
+    const l = mesLadders(), connus = new Set(l.map((x) => x.t));
+    const nouveaux = sauvegarde.ladders.filter((x) => !connus.has(x.t));
+    if (nouveaux.length) { ecrireStockage("ladders", normaliserLadders([...l, ...nouveaux].sort((x, y) => x.t - y.t)), PREFIXE_SCORES); ajoutes += nouveaux.length; }
+  }
   // Lien TPI (prepa.js) : le plus récent gagne (changé sur un autre téléphone)
   if (sauvegarde && sauvegarde.tpiMaj > monLienTpi().maj) ecrireStockage("tpi", { url: sauvegarde.tpi, maj: sauvegarde.tpiMaj });
   // Effacements du coach déjà appliqués (sinon ils effaceraient un 2e score identique)
@@ -213,6 +220,7 @@ async function publierMonBilan() {
     effacesCoach: (lireStockage("effacesCoach", [], PREFIXE_SCORES) || []).slice(-300),
     tours: Object.fromEntries(Object.keys(EXOS_POINTS).map((exo) => [exo, toursDe(exo).slice(-300)]).filter(([, l]) => l.length)),
     tpi: monLienTpi().url, tpiMaj: monLienTpi().maj,   // prepa.js
+    ladders: mesLadders(),                               // exos-altus.js
     maj: Date.now(),
   });
 }
@@ -289,7 +297,7 @@ function carteExo(fiche, options = {}) {
       <summary>Règles</summary>
       <p class="regles">${echapper(fiche.regles)}</p>
     </details>
-    ${fiche.id === "pelz" ? zonePelz() : fiche.saisie ? zoneSaisie(fiche) : fiche.technique ? zoneTechnique(fiche) : zoneExoPoints(fiche.id)}
+    ${fiche.id === "pelz" ? zonePelz() : fiche.ladder ? zoneLadder() : fiche.saisie ? zoneSaisie(fiche) : fiche.technique ? zoneTechnique(fiche) : zoneExoPoints(fiche.id)}
   </article>`;
 }
 
@@ -556,6 +564,7 @@ async function repartirDeZero() {
   ["effaces", "effacesCoach", "techniques", "consignesEnAttente"].forEach((k) => ecrireStockage(k, [], PREFIXE_SCORES));
   ecrireStockage("pelzEnCours", null, PREFIXE_SCORES);
   ecrireStockage("tpi", null);   // lien TPI de l'ancien prénom
+  ["ladders", "ladderEnCours"].forEach((k) => ecrireStockage(k, null, PREFIXE_SCORES));
   Object.values(EXOS_POINTS).forEach((c) => {
     ecrireStockage(c.cleTours, [], PREFIXE_SCORES);
     if (c.cleEnCours) ecrireStockage(c.cleEnCours, null, PREFIXE_SCORES);
@@ -795,6 +804,7 @@ function vueMoi() {
   for (const [id, liste] of Object.entries(lireScores())) if (Array.isArray(liste) && liste.length) hist[id] = liste.map((s) => [s.d, s.v]);
   return `<p class="semaine-info">${exosDeLaSemaine()} exo${exosDeLaSemaine() > 1 ? "s" : ""} joué${exosDeLaSemaine() > 1 ? "s" : ""} cette semaine</p>
     ${blocRecords(hist, "⭐ Mes records")}
+    ${blocLaddersListe(mesLadders(), "🪜 Mes Ladders")}
     ${blocDetailExos()}`;   // exos-altus.js
 }
 
@@ -892,6 +902,27 @@ function blocRenommer(j, joueurs) {
   </section>`;
 }
 
+// 🪜 Ladders d'un joueur (12/12/2026) : nombre de balles de chaque Ladder, toutes distances,
+// lus dans SA sauvegarde (les autres distances que 50-100 m ne sont pas dans son bilan).
+let laddersCoach = {};   // uid → liste, null = lecture impossible, undefined = en cours
+function sectionLaddersJoueur(j) {
+  if (j.source === "classeur") return "";
+  if (!(j.uid in laddersCoach)) {
+    laddersCoach[j.uid] = undefined;
+    Promise.resolve().then(async () => {
+      const erreurs = [];
+      const res = await lireSauvegardesCoach([j.uid], erreurs);   // base.js
+      laddersCoach[j.uid] = erreurs.length ? null : (res[j.uid] ? res[j.uid].ladders : []);
+      afficherVue();
+    });
+  }
+  const l = laddersCoach[j.uid];
+  const resume = l === undefined ? "chargement…" : l === null ? "lecture impossible" : l.length ? `${l.length} Ladder${l.length > 1 ? "s" : ""} · dernier ${l[l.length - 1].balles} balles` : "aucun Ladder";
+  const contenu = l && l.length ? blocLaddersListe(l, `🪜 Ladders de ${echapper(j.prenom)}`)   // exos-altus.js
+    : `<p class="petit">${l === null ? "Impossible de lire sa sauvegarde (réseau ou règles Firebase)." : l === undefined ? "Chargement…" : "Pas encore de Ladder."}</p>`;
+  return sectionFiche("ladders", "🪜 Ladder (Trackman)", resume, contenu);
+}
+
 function vueCoachJoueur() {
   let html = "";
   const lundi = lundiDe();
@@ -909,6 +940,7 @@ function vueCoachJoueur() {
     <h2 class="fiche-nom">${echapper(j.prenom)}${j.source === "classeur" ? " 📄" : ""}</h2>
     ${vueEnsembleJoueur(j)}
     ${sectionFiche("jeu", "⛳ Petit jeu, putting et Test Center", `${Object.values(j.exos).reduce((t, e) => t + e.n, 0)} scores cette année`, blocTableauJoueur(j) + blocDistances(j) + blocRecords(j.hist, `📈 Progrès de ${echapper(j.prenom)}`, { coach: true }))}
+    ${sectionLaddersJoueur(j)}
     ${sectionFormeJoueur(j)}
     ${sectionPrepaJoueur(j)}
     ${sectionMesuresJoueur(j)}
