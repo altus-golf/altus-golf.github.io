@@ -225,3 +225,4 @@
 - PAS de classement (demande de l'utilisateur) : chaque Ladder est gardé avec ses distances et son nombre de balles : 📈 Moi > Mes Ladders, et fiche du joueur côté coach > 🪜 Ladder.
 - Records, classements, espace coachs, rapport Excel et rapports imprimés savent maintenant qu'un score « en balles » est meilleur quand il est plus bas.
 - Testé en mode démo (Playwright). Rapport Excel pas testable ici (outil bloqué par le réseau de l'environnement).
+- v93 : Ladder — choix du sens : montante et descendante (par défaut), montante seulement ou descendante seulement ; le sens est gardé et affiché avec chaque Ladder.

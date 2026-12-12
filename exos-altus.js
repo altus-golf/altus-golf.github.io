@@ -71,7 +71,7 @@ const LADDER_TOLERANCE = 3;
 const LADDER_MIN = 10, LADDER_MAX = 250;   // distances proposées dans les menus
 FICHES_ALTUS.push({
   id: "ladder", titre: "Ladder", type: "Trackman", longJeu: true, ladder: true,
-  regles: `Au Trackman. Choisis de combien à combien de mètres (de ${LADDER_PAS} m en ${LADDER_PAS} m) : Ladder de base = ${LADDER_BASIQUE[0]} à ${LADDER_BASIQUE[1]} m.\nEn montant puis en descendant (${LADDER_BASIQUE[0]}, ${LADDER_BASIQUE[0] + LADDER_PAS}… ${LADDER_BASIQUE[1]}, puis ${LADDER_BASIQUE[1] - LADDER_PAS}… ${LADDER_BASIQUE[0]}) : la balle doit tomber à moins de ${LADDER_TOLERANCE} m de la distance pour passer à la suivante, sinon on rejoue la même.\nScore : le nombre de balles qu'il a fallu (moins = mieux).`,
+  regles: `Au Trackman. Choisis de combien à combien de mètres (de ${LADDER_PAS} m en ${LADDER_PAS} m) et le sens (montante et descendante, montante seulement ou descendante seulement) : Ladder de base = ${LADDER_BASIQUE[0]} à ${LADDER_BASIQUE[1]} m, montante et descendante.\nEn montant puis en descendant (${LADDER_BASIQUE[0]}, ${LADDER_BASIQUE[0] + LADDER_PAS}… ${LADDER_BASIQUE[1]}, puis ${LADDER_BASIQUE[1] - LADDER_PAS}… ${LADDER_BASIQUE[0]}) : la balle doit tomber à moins de ${LADDER_TOLERANCE} m de la distance pour passer à la suivante, sinon on rejoue la même.\nScore : le nombre de balles qu'il a fallu (moins = mieux).`,
 });
 
 // Technique (demandé par le coach, 20/11/2026) : exos PERSONNELS, seulement quand
@@ -442,30 +442,36 @@ document.addEventListener("click", async (e) => {
 
 /* ---------- 🪜 Ladder (12/12/2026) ---------- */
 
-// Distances jouées dans l'ordre : de → a puis a → de (montante descendante)
-function etapesLadder(de, a) {
+// Sens (demandé par l'utilisateur, 12/12/2026) : montante descendante (par défaut), montante seule, descendante seule
+const SENS_LADDER = [["md", "Montante et descendante"], ["m", "Montante seulement"], ["d", "Descendante seulement"]];
+const sensLadder = (s) => (SENS_LADDER.some(([k]) => k === s) ? s : "md");
+// Distances jouées dans l'ordre : md = de → a puis a → de ; m = de → a ; d = a → de
+function etapesLadder(de, a, sens = "md") {
   const montee = [];
   for (let x = de; x <= a; x += LADDER_PAS) montee.push(x);
+  if (sens === "m") return montee;
+  if (sens === "d") return [...montee].reverse();
   return [...montee, ...montee.slice(0, -1).reverse()];
 }
-const estLadderBasique = (de, a) => de === LADDER_BASIQUE[0] && a === LADDER_BASIQUE[1];
-// Historique de tous les Ladders (de base et autres distances) : [{ t, d, de, a, balles }]
+const estLadderBasique = (x) => x.de === LADDER_BASIQUE[0] && x.a === LADDER_BASIQUE[1] && sensLadder(x.sens) === "md";
+// Historique de tous les Ladders (de base et autres distances) : [{ t, d, de, a, sens, balles }]
 function normaliserLadders(l) {
   return (Array.isArray(l) ? l : []).filter((x) => x && jourValide(x.d) && Number.isInteger(x.de) && Number.isInteger(x.a)
     && x.de >= LADDER_MIN && x.a <= LADDER_MAX && x.de < x.a && Number.isInteger(x.balles) && x.balles > 0 && x.balles <= 1000)
-    .map((x) => ({ t: Number(x.t) || 0, d: x.d, de: x.de, a: x.a, balles: x.balles })).slice(-300);
+    .map((x) => ({ t: Number(x.t) || 0, d: x.d, de: x.de, a: x.a, sens: sensLadder(x.sens), balles: x.balles })).slice(-300);
 }
 function mesLadders() { return normaliserLadders(lireStockage("ladders", [], PREFIXE_SCORES)); }
 function ladderEnCours() {
   const t = lireStockage("ladderEnCours", null, PREFIXE_SCORES);
   return t && Number.isInteger(t.de) && Number.isInteger(t.a) && Array.isArray(t.coups) ? t : null;
 }
-const texteLadder = (x) => `${x.de}-${x.a} m`;
+const texteLadder = (x) => `${x.de}-${x.a} m${{ m: " (montante)", d: " (descendante)" }[sensLadder(x.sens)] || ""}`;
 
 // Zone sur la carte : choix des distances + derniers Ladders
 function zoneLadder() {
   const choix = lireStockage("ladderChoix", null, PREFIXE_SCORES) || {};
   const de = Number.isInteger(choix.de) ? choix.de : LADDER_BASIQUE[0], a = Number.isInteger(choix.a) ? choix.a : LADDER_BASIQUE[1];
+  const sens = sensLadder(choix.sens);
   const options = (v) => { let h = ""; for (let x = LADDER_MIN; x <= LADDER_MAX; x += LADDER_PAS) h += `<option value="${x}" ${x === v ? "selected" : ""}>${x} m</option>`; return h; };
   const enCours = ladderEnCours();
   const derniers = mesLadders().slice(-3).reverse();
@@ -475,7 +481,8 @@ function zoneLadder() {
       <label>De <select id="ladder-de" aria-label="Distance de départ">${options(de)}</select></label>
       <label>à <select id="ladder-a" aria-label="Distance la plus longue">${options(a)}</select></label>
     </div>
-    <p class="petit">Ladder de base : ${LADDER_BASIQUE[0]} à ${LADDER_BASIQUE[1]} m.</p>
+    <select id="ladder-sens" class="ladder-sens" aria-label="Sens">${SENS_LADDER.map(([k, nom]) => `<option value="${k}" ${k === sens ? "selected" : ""}>${nom}</option>`).join("")}</select>
+    <p class="petit">Ladder de base : ${LADDER_BASIQUE[0]} à ${LADDER_BASIQUE[1]} m, montante et descendante.</p>
     <button type="button" class="bouton principal" data-a="ladder-commencer">Commencer</button>
     ${derniers.length ? `<p class="petit">Derniers : ${derniers.map((x) => `${echapper(texteLadder(x))} en <strong>${x.balles} balles</strong> (${echapper(dateLisible(x.d))})`).join(" · ")}</p>` : ""}
   </div>`;
@@ -485,10 +492,11 @@ function afficherLadder() {
   const zone = document.getElementById("trefle-jeu");
   const t = ladderEnCours();
   if (!t) { zone.hidden = true; return; }
-  const etapes = etapesLadder(t.de, t.a);
+  const etapes = etapesLadder(t.de, t.a, t.sens);
   const reussies = t.coups.filter(Boolean).length;
   const cible = etapes[reussies];
-  const sens = reussies < etapes.indexOf(t.a) ? "↗ en montant" : reussies === etapes.indexOf(t.a) ? "⬆ le plus loin" : "↘ en descendant";
+  const sens = t.sens === "m" ? "↗ en montant" : t.sens === "d" ? "↘ en descendant"
+    : reussies < etapes.indexOf(t.a) ? "↗ en montant" : reussies === etapes.indexOf(t.a) ? "⬆ le plus loin" : "↘ en descendant";
   zone.innerHTML = `<div class="trefle-contenu">
     <div class="trefle-haut"><h2 class="bloc-titre">🪜 Ladder ${echapper(texteLadder(t))}</h2>
       <button type="button" class="bouton" data-a="ladder-fermer">Fermer</button></div>
@@ -513,10 +521,11 @@ async function actionLadder(a) {
   if (a === "ladder-fermer") { document.getElementById("trefle-jeu").hidden = true; return afficherVue(); }
   if (a === "ladder-commencer") {
     const de = Number(document.getElementById("ladder-de").value), aa = Number(document.getElementById("ladder-a").value);
+    const sens = sensLadder(document.getElementById("ladder-sens").value);
     if (!(de < aa)) return afficherMessage("La 2e distance doit être plus longue que la 1re.");
     if (t && t.coups.length && !(await demanderConfirmation(`Un Ladder ${texteLadder(t)} est en cours : l'abandonner ?`, "Oui, l'abandonner"))) return;
-    ecrireStockage("ladderChoix", { de, a: aa }, PREFIXE_SCORES);
-    t = { de, a: aa, coups: [] };
+    ecrireStockage("ladderChoix", { de, a: aa, sens }, PREFIXE_SCORES);
+    t = { de, a: aa, sens, coups: [] };
   }
   if (a === "ladder-abandonner") {
     if (!(await demanderConfirmation("Abandonner ce Ladder ? Les balles notées seront effacées.", "Oui, abandonner"))) return;
@@ -529,7 +538,7 @@ async function actionLadder(a) {
   if (a === "ladder-rate") t.coups.push(false);
   if (a === "ladder-annuler") t.coups.pop();
   ecrireStockage("ladderEnCours", t, PREFIXE_SCORES);
-  if (t.coups.filter(Boolean).length >= etapesLadder(t.de, t.a).length) return terminerLadder(t);
+  if (t.coups.filter(Boolean).length >= etapesLadder(t.de, t.a, t.sens).length) return terminerLadder(t);
   afficherLadder();
 }
 
@@ -539,13 +548,13 @@ function terminerLadder(t) {
   ecrireStockage("ladderEnCours", null, PREFIXE_SCORES);
   document.getElementById("trefle-jeu").hidden = true;
   const l = mesLadders();
-  l.push({ t: Date.now(), d: dateEnTexte(new Date()), de: t.de, a: t.a, balles });
+  l.push({ t: Date.now(), d: dateEnTexte(new Date()), de: t.de, a: t.a, sens: sensLadder(t.sens), balles });
   ecrireStockage("ladders", normaliserLadders(l), PREFIXE_SCORES);
   // Record perso : moins de balles que tous ses Ladders précédents sur les mêmes distances
-  const memes = l.slice(0, -1).filter((x) => x.de === t.de && x.a === t.a).map((x) => x.balles);
+  const memes = l.slice(0, -1).filter((x) => x.de === t.de && x.a === t.a && x.sens === sensLadder(t.sens)).map((x) => x.balles);
   const record = memes.length && balles < Math.min(...memes) ? "\n🏆 Ton record sur ces distances !" : "";
   apresUnExo("ladder");   // app.js : bilan + sauvegarde (avec l'historique des Ladders)
-  alert(`🪜 Ladder ${texteLadder(t)} : ${balles} balles (${etapesLadder(t.de, t.a).length} distances).${record}`);
+  alert(`🪜 Ladder ${texteLadder(t)} : ${balles} balles (${etapesLadder(t.de, t.a, t.sens).length} distances).${record}`);
 }
 
 document.addEventListener("click", async (e) => {
@@ -563,7 +572,7 @@ function blocLaddersListe(l, titre) {
     <h2 class="bloc-titre">${titre}</h2>
     <div class="tableau-defilant"><table class="tableau-admin tableau-coach">
       <thead><tr><th>Date</th><th>Distances</th><th>Balles</th></tr></thead>
-      <tbody>${lignes.map((x) => `<tr><td>${echapper(dateLisible(x.d))}</td><td>${echapper(texteLadder(x))}${estLadderBasique(x.de, x.a) ? " <small>(de base)</small>" : ""}</td><td class="nombre"><strong>${x.balles}</strong> <small>/ ${etapesLadder(x.de, x.a).length} distances</small></td></tr>`).join("")}</tbody>
+      <tbody>${lignes.map((x) => `<tr><td>${echapper(dateLisible(x.d))}</td><td>${echapper(texteLadder(x))}${estLadderBasique(x) ? " <small>(de base)</small>" : ""}</td><td class="nombre"><strong>${x.balles}</strong> <small>/ ${etapesLadder(x.de, x.a, x.sens).length} distances</small></td></tr>`).join("")}</tbody>
     </table></div>
   </section>`;
 }
