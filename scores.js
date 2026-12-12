@@ -17,7 +17,7 @@ const PREFIXE_SCORES = "altus-scores-v1:";
 const UNITES_SCORE = {};
 
 // Exos où le plus petit score est le meilleur (aucun en putting, gardé pour exos-points.js)
-const SCORES_PLUS_BAS_MIEUX = new Set(["couloir-precision-fers", "neuf-trajectoires", "tc-ladder"]);   // tc-ladder = balles du Ladder (12/12/2026)
+const SCORES_PLUS_BAS_MIEUX = new Set(["couloir-precision-fers", "neuf-trajectoires"]);
 
 // Score le plus haut possible (pour les joueurs fictifs de la démo)
 function scoreMaxi(id) { return (itemDe(id) || { max: 20 }).max; }

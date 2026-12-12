@@ -222,6 +222,6 @@
 
 ## 12/12/2026 — v92 : 🪜 Ladder (Trackman)
 - Nouvel exo « Ladder » (Long jeu) : choix des distances (de 5 en 5, Ladder de base 50-100 m), montante puis descendante, la balle doit tomber à moins de 3 m pour passer à la distance suivante ; score = nombre de balles (moins = mieux).
-- Seul le 50-100 m a un classement (« Ladder 50-100 m ») ; tous les Ladders (autres distances comprises) sont gardés avec leurs distances : 📈 Moi > Mes Ladders, et fiche du joueur côté coach > 🪜 Ladder.
+- PAS de classement (demande de l'utilisateur) : chaque Ladder est gardé avec ses distances et son nombre de balles : 📈 Moi > Mes Ladders, et fiche du joueur côté coach > 🪜 Ladder.
 - Records, classements, espace coachs, rapport Excel et rapports imprimés savent maintenant qu'un score « en balles » est meilleur quand il est plus bas.
 - Testé en mode démo (Playwright). Rapport Excel pas testable ici (outil bloqué par le réseau de l'environnement).
