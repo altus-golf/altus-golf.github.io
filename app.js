@@ -1070,11 +1070,18 @@ function afficherVue() {
   majBoutonTheme();
   const contenu = document.getElementById("contenu");
   document.getElementById("lien-deconnexion").hidden = !utilisateurGoogle() || modeDemo();
+  document.getElementById("lien-coach").hidden = enCoach;   // déjà dans l'espace coachs : lien inutile (14/12/2026)
   if (!firebasePret()) contenu.innerHTML = `<p class="petit">Chargement…</p>`;
   else if (!utilisateurGoogle()) contenu.innerHTML = vueConnexion();
   else if (enCoach) contenu.innerHTML = vueCoach();
   else if (!m) contenu.innerHTML = vueAccueil();
   else contenu.innerHTML = { seance: vueSeance, classements: vueClassements, matchs: vueMatchs, moi: vueMoi, exos: vueExos, prepa: vuePrepa }[vue]();
+  // Coach sur téléphone : la barre des rubriques défile jusqu'à la rubrique choisie (sinon elle reste cachée à droite)
+  const rubrique = contenu.querySelector(".sous-onglets .actif");
+  if (rubrique) {
+    const barre = rubrique.parentElement, r = rubrique.getBoundingClientRect(), rb = barre.getBoundingClientRect();
+    barre.scrollLeft += r.left - rb.left - (barre.clientWidth - r.width) / 2;
+  }
 }
 
 function changerVue(nouvelle) {

@@ -523,7 +523,7 @@ function vueCoachVerifier() {
   const nb = [...parJoueur.values()].reduce((t, l) => t + l.length, 0);
   return `<section class="bloc pr-bloc">
       <h2 class="bloc-titre">⚠️ Scores à vérifier <small>(${nb})</small></h2>
-      ${nb ? [...parJoueur.entries()].map(([x, l]) => `<details class="pr-categorie" open>
+      ${nb ? [...parJoueur.entries()].map(([x, l]) => `<details class="pr-categorie">
         <summary><h3 class="pr-categorie-titre">${echapper(nomCoach(x.j))} <small>(${l.length})</small></h3></summary>
         <ul class="liste-verifier">${l.map((t) => `<li>${t}</li>`).join("")}</ul>
         <button type="button" class="bouton" data-a="coach-ouvrir-joueur" data-uid="${echapper(x.j.uid)}">Ouvrir la fiche pour corriger (✏️ Effacer / ➕ Ajouter)</button>
