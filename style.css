@@ -1530,3 +1530,7 @@ body.rapport-ouvert { overflow: hidden; }
 .ladder-cible small { display: block; margin-top: 6px; font-size: 0.95rem; font-weight: 600; color: var(--texte-doux); }
 .ladder-boutons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0; }
 .ladder-boutons .bouton { min-height: 64px; font-size: 1.05rem; }
+
+/* Correctifs du 14/12/2026 (point sur l'appli) */
+.corriger-score select, .corriger-score input { width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; }   /* « Ajouter un score » ne dépasse plus sur téléphone */
+#lien-coach[hidden] + #lien-deconnexion .pied-sep { display: none; }   /* pas de « · » seul quand le lien coachs est caché */

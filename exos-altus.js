@@ -215,7 +215,7 @@ EXOS_POINTS["start-line"].modes.tour.nom = "Commencer (10 balles à 5, 10 et 20 
 // Snail chez Altus (choix de l'utilisateur, 19/11/2026) : PAS de montante /
 // descendante. Un tour = 8 putts, un par puce, de 3 à 10 ft dans l'ordre ;
 // score = putts rentrés sur 8.
-EXOS_POINTS.snail.modes = { tour: { nom: "🐌 Commencer (8 putts de 3 à 10 ft)", phases: [[0, 1, 2, 3, 4, 5, 6, 7]] } };
+EXOS_POINTS.snail.modes = { tour: { nom: "Commencer (8 putts de 3 à 10 ft)", phases: [[0, 1, 2, 3, 4, 5, 6, 7]] } };
 
 // Distances (choix de l'utilisateur, 19/11/2026) : jusqu'à 10 pieds on parle en
 // PIEDS, au-delà en MÈTRES. Les zones (cercle de 1 pied, demi-lune de 4 pieds…)
