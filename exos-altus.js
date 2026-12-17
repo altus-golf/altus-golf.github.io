@@ -325,11 +325,36 @@ function pelzEnCours() {
 
 // Zone sur la carte du Pelz : avancement de la semaine + une ligne par situation
 // Test Center (Trackman) : une case pour taper son score
+/* --- 📏 Test Center FIX : détail par distance (17/12/2026, demande de l'utilisateur) ---
+   FACULTATIF : en plus du score /100, le joueur peut taper le score Trackman de chaque
+   distance (tous les 10 m). 100-150 m : 90 à 150 m proposés (filles 90-130 m, garçons
+   100-150 m ; on ne remplit que celles du test). Historique `altus-scores-v1:detailsTC`
+   [{t (= heure du score), d, id, dist: {distance: score}}] + champ `detailsTC` de la sauvegarde.
+   Vu par le joueur (📈 Moi) et par les coachs (fiche joueur), pas de classement. */
+const DISTANCES_TC_FIX = { "tc-fix-wedge-60-90": [60, 70, 80, 90], "tc-fix-wedge-100-150": [90, 100, 110, 120, 130, 140, 150] };
+function normaliserDetailsTC(l) {
+  return (Array.isArray(l) ? l : []).filter((x) => x && DISTANCES_TC_FIX[x.id] && jourValide(x.d) && x.dist && typeof x.dist === "object")
+    .map((x) => {
+      const dist = {};
+      DISTANCES_TC_FIX[x.id].forEach((m) => { const v = x.dist[m]; if (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 100) dist[m] = Math.round(v * 10) / 10; });
+      return { t: Number(x.t) || 0, d: x.d, id: x.id, dist };
+    }).filter((x) => Object.keys(x.dist).length).slice(-300);
+}
+function mesDetailsTC() { return normaliserDetailsTC(lireStockage("detailsTC", [], PREFIXE_SCORES)); }
+// Seulement les détails dont le score existe encore (un coach a pu effacer le score)
+const detailsTCValides = (details, scores) => details.filter((x) => (scores[x.id] || []).some((s) => s.t === x.t));
+
+// Test Center (Trackman) : une case pour taper son score
 function zoneSaisie(fiche) {
   const item = itemDe(fiche.id);
   const r = resumeScores(lireScores()[fiche.id], fiche.id);
+  const distances = DISTANCES_TC_FIX[fiche.id];
   return `<div class="zone-saisie">
     ${r ? `<p class="petit">⭐ Record <strong>${echapper(texteScore(fiche.id, r.record))}</strong> · dernier ${echapper(texteScore(fiche.id, r.dernier.v))} (${echapper(dateLisible(r.dernier.d))}) · ${r.nombre} score${r.nombre > 1 ? "s" : ""}</p>` : `<p class="petit">Pas encore de score.</p>`}
+    ${distances ? `<details class="detail-tc"><summary>📏 Détail par distance <small>(facultatif)</small></summary>
+      <p class="petit">Le score Trackman de chaque distance. Laisse vide celles que tu n'as pas jouées.</p>
+      <div class="detail-tc-champs">${distances.map((m) => `<label><span>${m} m</span><input type="text" inputmode="decimal" autocomplete="off" id="saisie-${echapper(fiche.id)}-${m}" aria-label="Score à ${m} m"></label>`).join("")}</div>
+    </details>` : ""}
     <div class="ajout-consigne">
       <input type="text" inputmode="decimal" autocomplete="off" id="saisie-${echapper(fiche.id)}" placeholder="Score Trackman" aria-label="Mon score (${echapper(item.unite)})">
       <button type="button" class="bouton principal" data-a="saisie-score" data-id="${echapper(fiche.id)}">Enregistrer</button>
@@ -339,11 +364,48 @@ function zoneSaisie(fiche) {
 function enregistrerSaisie(id) {
   const champ = document.getElementById("saisie-" + id);
   const item = itemDe(id);
-  const v = Math.round(Number(String(champ.value).replace(",", ".")) * 10) / 10;
+  const lire = (c) => Math.round(Number(String(c.value).trim().replace(",", ".")) * 10) / 10;
+  const v = lire(champ);
   if (!champ.value || !Number.isFinite(v) || v < 0 || v > item.max) { alert(`Entre un score entre 0 et ${item.max}.`); return; }
+  // Détail par distance (facultatif) : chaque case remplie doit être un score de 0 à 100
+  const dist = {};
+  for (const m of DISTANCES_TC_FIX[id] || []) {
+    const c = document.getElementById(`saisie-${id}-${m}`);
+    if (!c || !c.value.trim()) continue;
+    const x = lire(c);
+    if (!Number.isFinite(x) || x < 0 || x > 100) { alert(`Score à ${m} m : entre 0 et 100 (ou laisse la case vide).`); return; }
+    dist[m] = x;
+  }
   enregistrerScoreSansSuite(id, v);   // scores.js
-  alert(`✅ ${item.titre} : ${texteScore(id, v)} enregistré.`);
+  if (Object.keys(dist).length) {
+    const l = lireScores()[id] || [];
+    const s = l[l.length - 1];        // le score qu'on vient d'enregistrer (même heure t)
+    ecrireStockage("detailsTC", normaliserDetailsTC([...mesDetailsTC(), { t: s.t, d: s.d, id, dist }]), PREFIXE_SCORES);
+  }
+  alert(`✅ ${item.titre} : ${texteScore(id, v)} enregistré${Object.keys(dist).length ? ` (avec le détail de ${Object.keys(dist).length} distance${Object.keys(dist).length > 1 ? "s" : ""})` : ""}.`);
   apresUnExo(id);                     // app.js
+}
+// Tableau du détail par distance d'un Test Center Fix : moyenne, meilleur, nombre, puis chaque test
+function blocDetailTC(id, details) {
+  const l = details.filter((x) => x.id === id);
+  if (!l.length) return "";
+  const distances = DISTANCES_TC_FIX[id].filter((m) => l.some((x) => x.dist[m] !== undefined));
+  const stats = distances.map((m) => {
+    const v = l.map((x) => x.dist[m]).filter((x) => x !== undefined);
+    return { m, n: v.length, moy: v.reduce((a, b) => a + b, 0) / v.length, max: Math.max(...v) };
+  });
+  const recents = [...l].sort((a, b) => b.d.localeCompare(a.d) || b.t - a.t).slice(0, 10);
+  const un = (x) => String(Math.round(x * 10) / 10).replace(".", ",");
+  return `<details class="corriger-score"><summary>📏 Détail par distance (${l.length} test${l.length > 1 ? "s" : ""})</summary>
+    <div class="tableau-defilant"><table class="tableau-admin tableau-coach">
+      <thead><tr><th>Distance</th><th>Moyenne</th><th>Meilleur</th><th>Tests</th></tr></thead>
+      <tbody>${stats.map((s) => `<tr><td>${s.m} m</td><td class="nombre"><strong>${un(s.moy)}</strong></td><td class="nombre">${un(s.max)}</td><td class="nombre">${s.n}</td></tr>`).join("")}</tbody>
+    </table></div>
+    <div class="tableau-defilant"><table class="tableau-admin tableau-coach">
+      <thead><tr><th>Test du</th>${distances.map((m) => `<th>${m} m</th>`).join("")}</tr></thead>
+      <tbody>${recents.map((x) => `<tr><td>${echapper(dateLisible(x.d))}</td>${distances.map((m) => `<td class="nombre">${x.dist[m] !== undefined ? un(x.dist[m]) : "·"}</td>`).join("")}</tr>`).join("")}</tbody>
+    </table></div>
+  </details>`;
 }
 document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-a='saisie-score']");

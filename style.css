@@ -1534,3 +1534,10 @@ body.rapport-ouvert { overflow: hidden; }
 /* Correctifs du 14/12/2026 (point sur l'appli) */
 .corriger-score select, .corriger-score input { width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; }   /* « Ajouter un score » ne dépasse plus sur téléphone */
 #lien-coach[hidden] + #lien-deconnexion .pied-sep { display: none; }   /* pas de « · » seul quand le lien coachs est caché */
+
+/* ---------- 📏 Test Center Fix : détail par distance (17/12/2026) ---------- */
+.detail-tc { margin: 8px 0; }
+.detail-tc summary { cursor: pointer; font-weight: 600; }
+.detail-tc-champs { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 8px; margin: 8px 0; }
+.detail-tc-champs label { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; font-weight: 600; }
+.detail-tc-champs input { width: 100%; }

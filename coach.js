@@ -462,6 +462,41 @@ function blocTableauJoueur(j) {
 }
 
 /* ---------- 🎯 Distances : réussite du groupe ---------- */
+// 📏 Test Center Fix du groupe : moyenne par distance de chaque joueur (17/12/2026), lu dans les sauvegardes
+let detailsTCGroupe;   // { uid: [détails] }, null = lecture impossible, undefined = pas encore lu
+let detailsTCEnLecture = false;
+function blocDetailsTCGroupe(joueurs) {
+  const duSite = joueurs.filter((j) => j.source !== "classeur");
+  if (detailsTCGroupe === undefined && !detailsTCEnLecture && duSite.length) {
+    detailsTCEnLecture = true;
+    Promise.resolve().then(async () => {
+      const erreurs = [];
+      const res = await lireSauvegardesCoach(duSite.map((j) => j.uid), erreurs);   // base.js
+      detailsTCGroupe = {};
+      Object.entries(res).forEach(([uid, s]) => { detailsTCGroupe[uid] = detailsTCValides(s.detailsTC, s.scores); });   // exos-altus.js
+      if (erreurs.length === duSite.length) detailsTCGroupe = null;
+      detailsTCEnLecture = false;
+      afficherVue();
+    });
+  }
+  if (detailsTCGroupe === undefined) return `<section class="bloc pr-bloc"><h2 class="bloc-titre">📏 Test Center Fix par distance</h2><p class="petit">Chargement…</p></section>`;
+  if (detailsTCGroupe === null) return `<section class="bloc pr-bloc"><h2 class="bloc-titre">📏 Test Center Fix par distance</h2><p class="petit">Impossible de lire les sauvegardes (réseau ou règles Firebase).</p></section>`;
+  const un = (x) => String(Math.round(x * 10) / 10).replace(".", ",");
+  return Object.keys(DISTANCES_TC_FIX).map((id) => {
+    const lignes = duSite.map((j) => ({ j, l: (detailsTCGroupe[j.uid] || []).filter((z) => z.id === id) })).filter((x) => x.l.length);
+    const ds = DISTANCES_TC_FIX[id].filter((m) => lignes.some((x) => x.l.some((z) => z.dist[m] !== undefined)));
+    const moy = (l, m) => { const v = l.map((z) => z.dist[m]).filter((v) => v !== undefined); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+    return `<section class="bloc pr-bloc">
+      <h2 class="bloc-titre">📏 ${echapper(itemDe(id).titre)} <small>score Trackman moyen par distance</small></h2>
+      ${lignes.length ? `<div class="tableau-defilant"><table class="tableau-admin tableau-coach">
+        <thead><tr><th>Joueur</th><th>Tests</th>${ds.map((m) => `<th>${m} m</th>`).join("")}</tr></thead>
+        <tbody>${lignes.map((x) => `<tr><td>${boutonJoueur(x.j)}</td><td class="nombre">${x.l.length}</td>${ds.map((m) => { const v = moy(x.l, m); return `<td class="nombre">${v === null ? "·" : un(v)}</td>`; }).join("")}</tr>`).join("")}</tbody>
+        <tfoot><tr><th>Groupe</th><th class="nombre">${lignes.reduce((t, x) => t + x.l.length, 0)}</th>${ds.map((m) => { const v = moy(lignes.flatMap((x) => x.l), m); return `<th class="nombre">${v === null ? "—" : un(v)}</th>`; }).join("")}</tr></tfoot>
+      </table></div>` : `<p class="petit">Personne n'a encore noté le détail par distance de ce test.</p>`}
+    </section>`;
+  }).join("");
+}
+
 function vueCoachDistances() {
   const joueurs = joueursDuRapport();
   const parExo = {};
@@ -476,7 +511,7 @@ function vueCoachDistances() {
     });
   }));
   const exos = Object.keys(parExo).sort((a, b) => EXOS_POINTS[a].nom.localeCompare(EXOS_POINTS[b].nom, "fr"));
-  if (!exos.length) return `<section class="bloc pr-bloc"><h2 class="bloc-titre">🎯 Réussite par distance</h2><p class="petit">Pas encore de données : elles arrivent quand les joueurs jouent les exos interactifs du site.</p></section>`;
+  if (!exos.length) return `<section class="bloc pr-bloc"><h2 class="bloc-titre">🎯 Réussite par distance</h2><p class="petit">Pas encore de données : elles arrivent quand les joueurs jouent les exos interactifs du site.</p></section>` + blocDetailsTCGroupe(joueurs);
   return `<p class="semaine-info">Tout le groupe, année ${anneeEnCours()}. Le détail de chaque joueur est dans son onglet 👤 Joueur.</p>
     ${exos.map((exo) => {
       const mot = motReussi(exo);   // exos-points.js
@@ -491,7 +526,8 @@ function vueCoachDistances() {
           }).join("")}</tbody>
         </table>
       </section>`;
-    }).join("")}`;
+    }).join("")}
+    ${blocDetailsTCGroupe(joueurs)}`;
 }
 
 /* ---------- ⚠️ À vérifier : erreurs de saisie et manques ---------- */

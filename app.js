@@ -196,6 +196,12 @@ async function restaurerDepuisEnLigne() {
     const nouveaux = sauvegarde.ladders.filter((x) => !connus.has(x.t));
     if (nouveaux.length) { ecrireStockage("ladders", normaliserLadders([...l, ...nouveaux].sort((x, y) => x.t - y.t)), PREFIXE_SCORES); ajoutes += nouveaux.length; }
   }
+  // Détail par distance des Test Center Fix (exos-altus.js) : repéré par l'heure du score
+  if (sauvegarde && sauvegarde.detailsTC.length) {
+    const l = mesDetailsTC(), connus = new Set(l.map((x) => x.t));
+    const nouveaux = sauvegarde.detailsTC.filter((x) => !connus.has(x.t));
+    if (nouveaux.length) ecrireStockage("detailsTC", normaliserDetailsTC([...l, ...nouveaux].sort((x, y) => x.t - y.t)), PREFIXE_SCORES);
+  }
   // Lien TPI (prepa.js) : le plus récent gagne (changé sur un autre téléphone)
   if (sauvegarde && sauvegarde.tpiMaj > monLienTpi().maj) ecrireStockage("tpi", { url: sauvegarde.tpi, maj: sauvegarde.tpiMaj });
   // Effacements du coach déjà appliqués (sinon ils effaceraient un 2e score identique)
@@ -221,6 +227,7 @@ async function publierMonBilan() {
     tours: Object.fromEntries(Object.keys(EXOS_POINTS).map((exo) => [exo, toursDe(exo).slice(-300)]).filter(([, l]) => l.length)),
     tpi: monLienTpi().url, tpiMaj: monLienTpi().maj,   // prepa.js
     ladders: mesLadders(),                               // exos-altus.js
+    detailsTC: mesDetailsTC(),                           // exos-altus.js
     maj: Date.now(),
   });
 }
@@ -244,6 +251,8 @@ async function chargerGroupe() {
   if (!moi() && !(vue === "coach" && coachConnecte())) return;
   const donnees = await lireGroupe(vue === "coach" && coachConnecte());
   erreurGroupe = !donnees;
+  // Coach : sauvegardes relues à la demande après chaque rechargement (Ladders, détail des Test Center Fix)
+  laddersCoach = {}; sauvegardesFicheCoach = {}; detailsTCGroupe = undefined;   // app.js / coach.js
   if (donnees) groupeDonnees = donnees;
   // À CHAQUE chargement (pas seulement le premier, 20/11/2026) : on récupère ce qui est en ligne
   // (ce qu'un autre appareil a joué entre-temps), puis on publie si quelque chose a changé.
@@ -391,7 +400,7 @@ function blocRecords(hist, titre, options = {}) {
           <span>${moyenne30(id, l)}</span>
           <span>${l.length} score${l.length > 1 ? "s" : ""}</span>
         </p>
-        ${options.coach ? blocCorriger(id, l) : blocTousMesScores(id, l, record)}
+        ${options.coach ? blocCorriger(id, l) : blocTousMesScores(id, l, record) + (DISTANCES_TC_FIX[id] ? blocDetailTC(id, detailsTCValides(mesDetailsTC(), lireScores())) : "")}
       </article>`;
   };
   const sections = CATEGORIES_PROGRES.map((cat) => {
@@ -575,7 +584,7 @@ async function repartirDeZero() {
   ["effaces", "effacesCoach", "techniques", "consignesEnAttente"].forEach((k) => ecrireStockage(k, [], PREFIXE_SCORES));
   ecrireStockage("pelzEnCours", null, PREFIXE_SCORES);
   ecrireStockage("tpi", null);   // lien TPI de l'ancien prénom
-  ["ladders", "ladderEnCours"].forEach((k) => ecrireStockage(k, null, PREFIXE_SCORES));
+  ["ladders", "ladderEnCours", "detailsTC"].forEach((k) => ecrireStockage(k, null, PREFIXE_SCORES));
   Object.values(EXOS_POINTS).forEach((c) => {
     ecrireStockage(c.cleTours, [], PREFIXE_SCORES);
     if (c.cleEnCours) ecrireStockage(c.cleEnCours, null, PREFIXE_SCORES);
@@ -913,6 +922,34 @@ function blocRenommer(j, joueurs) {
   </section>`;
 }
 
+// 📏 Test Center Fix d'un joueur : détail par distance (17/12/2026), lu dans SA sauvegarde
+// (même lecture que les Ladders : cache laddersCoach → on garde la sauvegarde entière)
+let sauvegardesFicheCoach = {};   // uid → sauvegarde, null = lecture impossible, undefined = en cours
+function sauvegardeFicheCoach(j) {
+  if (!(j.uid in sauvegardesFicheCoach)) {
+    sauvegardesFicheCoach[j.uid] = undefined;
+    Promise.resolve().then(async () => {
+      const erreurs = [];
+      const res = await lireSauvegardesCoach([j.uid], erreurs);   // base.js
+      sauvegardesFicheCoach[j.uid] = erreurs.length ? null : (res[j.uid] || normaliserSauvegarde({}));
+      afficherVue();
+    });
+  }
+  return sauvegardesFicheCoach[j.uid];
+}
+function sectionDetailTCJoueur(j) {
+  if (j.source === "classeur") return "";
+  const s = sauvegardeFicheCoach(j);
+  const details = s ? detailsTCValides(s.detailsTC, s.scores) : [];
+  const resume = s === undefined ? "chargement…" : s === null ? "lecture impossible" : details.length ? `${details.length} test${details.length > 1 ? "s" : ""} détaillé${details.length > 1 ? "s" : ""}` : "pas de détail";
+  const contenu = details.length ? Object.keys(DISTANCES_TC_FIX).map((id) => {
+    const bloc = blocDetailTC(id, details);   // exos-altus.js
+    return bloc ? `<h3>${echapper(itemDe(id).titre)}</h3>${bloc}` : "";
+  }).join("")
+    : `<p class="petit">${s === null ? "Impossible de lire sa sauvegarde (réseau ou règles Firebase)." : s === undefined ? "Chargement…" : "Pas encore de Test Center Fix détaillé par distance."}</p>`;
+  return sectionFiche("detail-tc", "📏 Test Center Fix : détail par distance", resume, contenu);
+}
+
 // 🪜 Ladders d'un joueur (12/12/2026) : nombre de balles de chaque Ladder, toutes distances,
 // lus dans SA sauvegarde (les autres distances que 50-100 m ne sont pas dans son bilan).
 let laddersCoach = {};   // uid → liste, null = lecture impossible, undefined = en cours
@@ -952,6 +989,7 @@ function vueCoachJoueur() {
     ${vueEnsembleJoueur(j)}
     ${sectionFiche("jeu", "⛳ Petit jeu, putting et Test Center", `${Object.values(j.exos).reduce((t, e) => t + e.n, 0)} scores cette année`, blocTableauJoueur(j) + blocDistances(j) + blocRecords(j.hist, `📈 Progrès de ${echapper(j.prenom)}`, { coach: true }))}
     ${sectionLaddersJoueur(j)}
+    ${sectionDetailTCJoueur(j)}
     ${sectionFormeJoueur(j)}
     ${sectionPrepaJoueur(j)}
     ${sectionMesuresJoueur(j)}

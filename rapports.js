@@ -89,9 +89,11 @@ document.addEventListener("change", (e) => {
 });
 
 /* ---------- Lecture des données (comme l'espace coachs) ---------- */
+let sauvegardesRapport = {};
 async function donneesRapport(joueurs, confidentiel) {
   // Scores complets : sauvegardes des joueurs du site (repli sur les 30 derniers du bilan), comme le rapport Excel
   const sauvegardes = await lireSauvegardesCoach(joueurs.filter((j) => j.source !== "classeur").map((j) => j.uid)).catch(() => ({}));   // base.js
+  sauvegardesRapport = sauvegardes || {};   // gardées pour le détail des Test Center Fix (17/12/2026)
   const scores = scoresDuRapport(joueurs, sauvegardes || {});   // classeur.js
   if (!prepasCoach) { chargerPrepasCoach(); await attendreRapport(() => prepasCoach); }   // prepa.js
   if (confidentiel) {
@@ -349,6 +351,18 @@ async function rapportJoueur() {
     if (l.length) corps += `<h2>${echapperRapport(nomCategorie(cat))}</h2>` + tableRapport(["Exo", "Fois", "Moyenne", "Meilleur", "Période d'avant", "Moy. année", "Record année"], l);
   });
   if (!joues) corps += `<p class="rapport-vide">Aucun score sur cette période.</p>`;
+  // Test Center Fix : score Trackman par distance, tests de la période (détail facultatif, exos-altus.js)
+  const sv = sauvegardesRapport[j.uid];
+  const detailsTC = sv ? detailsTCValides(sv.detailsTC, sv.scores).filter((z) => dans(z.d)) : [];
+  Object.keys(DISTANCES_TC_FIX).forEach((id) => {
+    const l = detailsTC.filter((z) => z.id === id).sort((a, b) => a.d.localeCompare(b.d) || a.t - b.t);
+    if (!l.length) return;
+    const ds = DISTANCES_TC_FIX[id].filter((m) => l.some((z) => z.dist[m] !== undefined));
+    const moy = (m) => { const v = l.map((z) => z.dist[m]).filter((v) => v !== undefined); return v.length ? unChiffre(v.reduce((a, b) => a + b, 0) / v.length) : "—"; };
+    corps += `<h2>${echapperRapport(itemDe(id).titre)} <small>détail par distance</small></h2>` + tableRapport(["Test du", ...ds.map((m) => `${m} m`)],
+      [...l.map((z) => [echapperRapport(dateLisible(z.d)), ...ds.map((m) => (z.dist[m] !== undefined ? unChiffre(z.dist[m]) : "—"))]),
+       ["<strong>Moyenne</strong>", ...ds.map((m) => `<strong>${moy(m)}</strong>`)]]);
+  });
   if (pelz.length) corps += `<h2>Test de Pelz</h2>` + tableRapport(["Semaine du", "Situations", `Total /${PELZ_MAX_TOTAL}`],
     pelz.map((p) => [echapperRapport(dateLisible(p.l)), `${p.pz.n} / ${PELZ_SITUATIONS.length}`, p.pz.total === null ? "incomplet" : `<strong>${p.pz.total}</strong>`]));
   if (matchs.length) corps += `<h2>Matchs</h2><ul class="rapport-liste">${matchs.map((m) => `<li>${echapperRapport(texteMatchRapport(m))}</li>`).join("")}</ul>`;

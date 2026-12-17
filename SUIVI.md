@@ -233,3 +233,8 @@
 
 ## 17/12/2026 — v95 : 📋 Tous mes scores
 - 📈 Moi : sous chaque exo, « 📋 Tous mes scores (n) » (repliable) liste tous les scores du joueur, du plus récent au plus ancien, avec ⭐ sur le record. Lecture seule (seuls les coachs peuvent effacer).
+
+## 17/12/2026 — v96 : 📏 Test Center Fix, détail par distance
+- Fix Wedge 60-90 m et 100-150 m : en plus du score /100, le joueur peut (facultatif) taper le score Trackman de chaque distance (tous les 10 m ; 90 à 150 m pour le 100-150, filles et garçons).
+- Joueur : 📈 Moi > sous l'exo, « Détail par distance » (moyenne, meilleur, chaque test). Coach : fiche du joueur, 👥 Groupe > Distances (tableau joueurs × distances), rapport PDF d'un joueur, rapport Excel (nouvelle feuille « Test Center Fix »).
+- Testé en mode démo (Playwright), rapport Excel compris (ExcelJS chargé en local pour le test).

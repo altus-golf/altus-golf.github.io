@@ -569,6 +569,7 @@ async function telechargerRapport() {
     const fc = classeur.addWorksheet("Classements");
     const fp = classeur.addWorksheet("Pelz");
     const fdi = classeur.addWorksheet("Réussite distance");
+    const ftc = classeur.addWorksheet("Test Center Fix");
     const fv = classeur.addWorksheet("À vérifier");
     const fsa = classeur.addWorksheet("Saisie");
     const fpa = classeur.addWorksheet("Paramètres");
@@ -898,6 +899,38 @@ async function telechargerRapport() {
       cfvo: [{ type: "num", value: 0.3 }, { type: "num", value: 0.9 }], color: [{ argb: "FFFBE0CC" }, { argb: "FF8DB3D6" }] }] });
     if (lignesDist.length) fdi.autoFilter = { from: { row: 4, column: 9 }, to: { row: DL, column: 14 } };
     [18, 12, 9, 9, 9, 10, 3, 3, 14, 18, 12, 9, 9, 8].forEach((w, k) => { fdi.getColumn(k + 1).width = w; });
+
+    // ---------- Test Center Fix : détail par distance (17/12/2026, facultatif côté joueur) ----------
+    titreFeuille(ftc, "Test Center Fix : score par distance", "Score Trackman de chaque distance, quand le joueur l'a noté (facultatif). En haut la moyenne par joueur, en dessous chaque test.");
+    const DTC = [...new Set(Object.values(DISTANCES_TC_FIX).flat())].sort((a, b) => a - b);   // exos-altus.js
+    const testsTC = [];
+    donnees.forEach((x) => {
+      const s = sauvegardes[x.j.uid];
+      if (!s) return;
+      detailsTCValides(s.detailsTC, s.scores).forEach((z) => {
+        const sc = (s.scores[z.id] || []).find((y) => y.t === z.t);
+        testsTC.push({ nom: x.nom, id: z.id, d: z.d, t: z.t, v: sc ? sc.v : "", dist: z.dist });
+      });
+    });
+    testsTC.sort((a, b) => a.nom.localeCompare(b.nom, "fr") || a.id.localeCompare(b.id) || a.d.localeCompare(b.d) || a.t - b.t);
+    sousTitreBloc(ftc, 4, "Moyenne par distance");
+    ligneEnTete(ftc, 5, ["Joueur", "Test", "Tests", ...DTC.map((m) => `${m} m`)]);
+    const groupesTC = [];
+    testsTC.forEach((z) => { if (!groupesTC.some((g) => g.nom === z.nom && g.id === z.id)) groupesTC.push({ nom: z.nom, id: z.id }); });
+    groupesTC.forEach((g, i) => {
+      const l = testsTC.filter((z) => z.nom === g.nom && z.id === g.id);
+      ligneValeurs(ftc, 6 + i, [g.nom, itemDe(g.id).titre, l.length, ...DTC.map((m) => {
+        const v = l.map((z) => z.dist[m]).filter((v) => v !== undefined);
+        return v.length ? arrondi1(v.reduce((a, b) => a + b, 0) / v.length) : "";
+      })]);
+    });
+    if (!groupesTC.length) ftc.getCell(6, 1).value = "Aucun test détaillé pour l'instant.";
+    const LT = 6 + Math.max(1, groupesTC.length) + 2;
+    sousTitreBloc(ftc, LT, "Tous les tests détaillés");
+    ligneEnTete(ftc, LT + 1, ["Joueur", "Test", "Date", "Score /100", ...DTC.map((m) => `${m} m`)]);
+    testsTC.forEach((z, i) => ligneValeurs(ftc, LT + 2 + i, [z.nom, itemDe(z.id).titre, versDateExcel(z.d), z.v, ...DTC.map((m) => (z.dist[m] !== undefined ? z.dist[m] : ""))]));
+    [16, 34, 11, 10, ...DTC.map(() => 8)].forEach((w, k) => { ftc.getColumn(k + 1).width = w; });
+    figer(ftc, 2, 5);
     figer(fdi, 0, 4);
 
     // ---------- À vérifier : erreurs de saisie et manques ----------

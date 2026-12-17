@@ -699,6 +699,7 @@ function normaliserSauvegarde(x) {
     effacesCoach: (Array.isArray(d.effacesCoach) ? d.effacesCoach : []).filter((t) => nombreOk(t, 1e13)).slice(-300),
     tours: normaliserToursSauvegarde(d.tours),
     ladders: normaliserLadders(d.ladders),   // exos-altus.js : historique des Ladders (12/12/2026)
+    detailsTC: normaliserDetailsTC(d.detailsTC),   // exos-altus.js : détail par distance des Test Center Fix (17/12/2026)
     tpi: lienTpiValide(d.tpi) ? d.tpi : "",
     tpiMaj: nombreOk(d.tpiMaj, 1e13) ? d.tpiMaj : 0,
   };
