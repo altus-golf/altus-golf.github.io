@@ -230,3 +230,6 @@
 ## 14/12/2026 — v94 : correctifs après le point sur l'appli
 - Audit complet en démo (tous les onglets joueur et coach, téléphone clair et ordinateur sombre, Forme, Trèfle, Pelz, Test Center, Ladder, match, prépa, ajout de score, rapports) : aucune erreur JS.
 - Corrigé : liste « Ajouter un score » qui dépassait de l'écran sur téléphone ; la barre des rubriques coach défile jusqu'à la rubrique choisie ; double escargot sur le bouton du Snail ; lien « Espace coachs » caché quand on y est déjà ; ⚠️ À vérifier : joueurs repliés par défaut.
+
+## 17/12/2026 — v95 : 📋 Tous mes scores
+- 📈 Moi : sous chaque exo, « 📋 Tous mes scores (n) » (repliable) liste tous les scores du joueur, du plus récent au plus ancien, avec ⭐ sur le record. Lecture seule (seuls les coachs peuvent effacer).

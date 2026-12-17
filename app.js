@@ -391,7 +391,7 @@ function blocRecords(hist, titre, options = {}) {
           <span>${moyenne30(id, l)}</span>
           <span>${l.length} score${l.length > 1 ? "s" : ""}</span>
         </p>
-        ${options.coach ? blocCorriger(id, l) : ""}
+        ${options.coach ? blocCorriger(id, l) : blocTousMesScores(id, l, record)}
       </article>`;
   };
   const sections = CATEGORIES_PROGRES.map((cat) => {
@@ -405,6 +405,17 @@ function blocRecords(hist, titre, options = {}) {
     <h2 class="bloc-titre">${titre}</h2>
     ${sections}
   </section>`;
+}
+
+// 📈 Moi : TOUS mes scores d'un exo, du plus récent au plus ancien (demandé par l'utilisateur,
+// 17/12/2026 ; repliable comme « Détail de mes exos »). Lecture seule : seul un coach efface.
+function blocTousMesScores(id, l, record) {
+  if (!l.length) return "";
+  const tries = [...l].reverse().sort((a, b) => b[0].localeCompare(a[0]));   // même jour : le dernier joué en premier
+  return `<details class="corriger-score"><summary>📋 Tous mes scores (${l.length})</summary>
+    <ul class="liste-consignes">${tries.map(([d, v]) => `<li class="consigne">
+      <span><strong>${echapper(texteScore(id, v))}${v === record ? " ⭐" : ""}</strong><small>${echapper(dateLisible(d))}</small></span>
+    </li>`).join("")}</ul></details>`;
 }
 
 // Espace coachs : effacer un score tapé par erreur (SEULEMENT les coachs, pour éviter la
