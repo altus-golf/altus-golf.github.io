@@ -787,3 +787,118 @@ function sectionAVenirJoueur(j) {
   return sectionFiche("avenir", "🗓️ À venir (60 jours)", l.length ? `${l.length} événement${l.length > 1 ? "s" : ""}` : "rien de prévu",
     l.length ? listeParMois(l, false) : `<p class="petit">Rien au calendrier pour ${echapper(j.prenom)}.</p>`);
 }
+
+/* ---------- 📅 Carnet jour par jour d'un joueur (18/12/2026, demande du coach) ----------
+   Ce que le joueur a fait chaque jour : exos et scores, Ladder, prépa, golf déclaré dans la
+   Forme du lendemain, matchs, ressentis de technique. Même rendu côté coach (fiche du joueur,
+   avec TOUS ses scores lus dans sa sauvegarde) et côté joueur (📈 Moi, ses données du téléphone).
+   Les jours sans rien de noté sont montrés en gris : on voit la régularité. Aucun calcul nouveau. */
+const PERIODES_CARNET = [["7", "7 jours"], ["30", "30 jours"], ["saison", "Saison"]];
+let periodeCarnet = "30";
+function joursCarnet() {
+  const auj = dateEnTexte(new Date());
+  const debut = periodeCarnet === "saison" ? DEBUT_SAISON : dateEnTexte(ajouterJours(new Date(), -(Number(periodeCarnet) - 1)));
+  const jours = [];
+  for (let d = auj; d >= debut; d = dateEnTexte(ajouterJours(texteEnDate(d), -1))) jours.push(d);
+  return jours;   // du plus récent au plus ancien
+}
+// Une journée : { exos: [{it, v, cat}], ladders, prepa, forme (réponse du lendemain), ressentis, matchs }
+const journeeActive = (t) => t.exos.length > 0 || t.ladders.length > 0 || t.prepa.length > 0 || t.ressentis.length > 0 || t.matchs.length > 0
+  || !!(t.forme && (t.forme.golfMin || t.forme.prepaMin));
+function lignesJournee(t, joueur) {
+  const rpe = (v) => v === null || v === undefined ? "" : joueur ? ` · RPE ${v}` : ` ${pastilleRpe(v)}`;   // le joueur ne voit pas de couleur
+  const l = [];
+  COMPARTIMENTS_EXOS.forEach((c) => {
+    const e = t.exos.filter((x) => x.cat === c);
+    if (e.length) l.push(`<p class="jour-ligne"><span class="jour-cat">${echapper(c)}</span> ${e.map((x) => `${echapper(titreCourtExo(x.it))} <strong>${echapper(texteScore(x.it.id, x.v))}</strong>`).join(" · ")}</p>`);
+  });
+  if (t.ladders.length) l.push(`<p class="jour-ligne"><span class="jour-cat">Ladder</span> ${t.ladders.map((x) => `${x.de} → ${x.a} m <strong>${x.balles} balles</strong>`).join(" · ")}</p>`);
+  t.prepa.forEach((s) => {
+    const p = planDe(s.cle);   // prepa.js
+    l.push(`<p class="jour-ligne"><span class="jour-cat">Prépa</span> ${p ? `Sem. ${p.sem} · séance ${p.seance}` : "Séance libre"}${rpe(s.rpe)}${s.duree ? ` · ${s.duree} min` : ""}</p>`);
+  });
+  if (!t.prepa.length && t.forme && t.forme.prepaMin) l.push(`<p class="jour-ligne"><span class="jour-cat">Prépa</span> ${t.forme.prepaMin} min${rpe(t.forme.prepaRpe)}</p>`);
+  if (t.forme && t.forme.golfMin) l.push(`<p class="jour-ligne"><span class="jour-cat">Golf</span> ${texteDuree(t.forme.golfMin)}${rpe(t.forme.golfRpe)}${t.forme.balles !== null && t.forme.balles !== undefined ? ` · ${t.forme.balles} balles` : ""}</p>`);
+  t.matchs.forEach((m) => l.push(`<p class="jour-ligne"><span class="jour-cat">Match</span> ${echapper(texteMatchRapport(m).replace(/^[^·]*·\s*/, ""))}</p>`));   // rapports.js (sans la date, déjà à gauche)
+  t.ressentis.forEach((r) => l.push(`<p class="jour-ligne"><span class="jour-cat">Technique</span> ${echapper(((TECHNIQUES.find(([id]) => id === r.id) || [])[1]) || r.id)} : « ${echapper(r.texte)} »</p>`));
+  return l.join("");
+}
+// Le carnet complet : période, chiffres clés, bande de régularité, puis les jours (par semaine)
+function blocCarnet(journee, { joueur = false } = {}) {
+  const jours = joursCarnet();
+  const liste = jours.map((d) => ({ d, t: journee(d) }));
+  const actifs = liste.filter((x) => journeeActive(x.t));
+  const nbExos = liste.reduce((n, x) => n + x.t.exos.length + x.t.ladders.length, 0);
+  const nbPrepa = liste.filter((x) => x.t.prepa.length || (x.t.forme && x.t.forme.prepaMin)).length;
+  const golfMin = liste.reduce((n, x) => n + ((x.t.forme && x.t.forme.golfMin) || 0), 0);
+  const kpi = (titre, valeur, detail) => `<div class="kpi"><span>${titre}</span><strong>${valeur}</strong><small>${detail}</small></div>`;
+  const niveau = (t) => Math.min(1, (t.exos.length + t.ladders.length) / 6 + (t.prepa.length || (t.forme && t.forme.prepaMin) ? 0.15 : 0) + (t.forme && t.forme.golfMin ? 0.2 : 0));
+  const bande = [...liste].reverse().map((x) => `<span class="carnet-case${journeeActive(x.t) ? "" : " vide"}" style="${journeeActive(x.t) ? `background: color-mix(in srgb, var(--accent) ${Math.round(30 + 70 * niveau(x.t))}%, var(--carte))` : ""}" title="${echapper(dateLisible(x.d))}"></span>`).join("");
+  // Regroupement par semaine (lundi → dimanche)
+  const semaines = [];
+  liste.forEach((x) => {
+    const l = lundiDe(texteEnDate(x.d));
+    if (!semaines.length || semaines[semaines.length - 1].lundi !== l) semaines.push({ lundi: l, jours: [] });
+    semaines[semaines.length - 1].jours.push(x);
+  });
+  // Les jours vides qui se suivent tiennent sur une seule ligne
+  const paquets = (l) => l.reduce((acc, x) => {
+    const actif = journeeActive(x.t), dernier = acc[acc.length - 1];
+    if (!actif && dernier && !dernier.actif) dernier.jours.push(x); else acc.push({ actif, jours: [x] });
+    return acc;
+  }, []);
+  const jourCourt = (d) => { const t = texteEnDate(d).toLocaleDateString("fr-FR", { weekday: "short", day: "numeric" }); return t.charAt(0).toUpperCase() + t.slice(1); };
+  return `<div class="filtres" role="group" aria-label="Période">${PERIODES_CARNET.map(([p, n]) => `<button type="button" class="filtre ${periodeCarnet === p ? "actif" : ""}" data-a="carnet-periode" data-p="${p}" aria-pressed="${periodeCarnet === p}">${n}</button>`).join("")}</div>
+    <div class="kpis kpis-carnet">
+      ${kpi("Jours actifs", `${actifs.length} <small>/ ${jours.length}</small>`, "au moins une chose notée")}
+      ${kpi("Exos joués", nbExos, `${actifs.length ? (nbExos / Math.max(1, jours.length / 7)).toFixed(0) : 0} par semaine en moyenne`)}
+      ${kpi("Prépa", nbPrepa, "jours avec une séance")}
+      ${kpi("Golf déclaré", golfMin ? texteDuree(golfMin) : "—", "dans la Forme du matin")}
+    </div>
+    <div class="carnet-bande" aria-label="Régularité : une case par jour, la plus foncée = la journée la plus remplie">${bande}</div>
+    ${semaines.map((s) => {
+      const act = s.jours.filter((x) => journeeActive(x.t));
+      const ex = s.jours.reduce((n, x) => n + x.t.exos.length + x.t.ladders.length, 0);
+      return `<h3 class="carnet-semaine">Semaine du ${echapper(dateLisible(s.lundi))} <small>${act.length} jour${act.length > 1 ? "s" : ""} actif${act.length > 1 ? "s" : ""} · ${ex} exo${ex > 1 ? "s" : ""}</small></h3>
+        ${paquets(s.jours).map((p) => p.actif
+          ? `<div class="jour-joueur carnet-jour"><div class="jour-prenom"><strong>${echapper(jourCourt(p.jours[0].d))}</strong></div><div>${lignesJournee(p.jours[0].t, joueur)}</div></div>`
+          : `<div class="carnet-jour vide"><span>${echapper(jourCourt(p.jours[0].d))}${p.jours.length > 1 ? ` → ${echapper(jourCourt(p.jours[p.jours.length - 1].d))}` : ""}</span><span>Rien de noté${p.jours.length > 1 ? ` (${p.jours.length} jours)` : ""}</span></div>`).join("")}`;
+    }).join("")}
+    <p class="petit">Le golf et les balles viennent de la Forme du lendemain matin.${joueur ? "" : " Les scores viennent de sa sauvegarde complète (tous ses scores)."}</p>`;
+}
+// Côté coach : section de la fiche du joueur
+function sectionCarnetJoueur(j) {
+  const sv = j.source === "classeur" ? null : sauvegardeFicheCoach(j);   // app.js : undefined = en cours, null = illisible
+  const complet = sv && Object.values(sv.scores || {}).some((l) => l.length);   // pas encore de sauvegarde : son bilan
+  const x = scoresDuRapport([j], complet ? { [j.uid]: sv } : {})[0];    // classeur.js : sans sauvegarde = 30 derniers par exo
+  const ladders = (sv && sv.ladders) || [];
+  const ancien = filtreJour; filtreJour = "tout";                       // travailDuJour suit le filtre du jour par jour
+  const cache = {};
+  const journee = (d) => cache[d] || (cache[d] = { ...travailDuJour(x, d), ladders: ladders.filter((l) => l.d === d) });
+  const auj = dateEnTexte(new Date());
+  const semaine = [...Array(7)].map((_, i) => dateEnTexte(ajouterJours(new Date(), -i))).filter((d) => journeeActive(journee(d))).length;
+  const contenu = (sv === undefined ? `<p class="petit">Lecture de tous ses scores… (en attendant : ses 30 derniers par exo)</p>` : !complet && j.source !== "classeur" ? `<p class="petit">${sv === null ? "Sa sauvegarde est illisible" : "Pas encore de sauvegarde complète"} : seuls ses 30 derniers scores par exo sont montrés.</p>` : "")
+    + blocCarnet(journee);
+  filtreJour = ancien;
+  return sectionFiche("carnet", "📅 Jour par jour", `${semaine} jour${semaine > 1 ? "s" : ""} actif${semaine > 1 ? "s" : ""} sur les 7 derniers`, contenu);
+}
+// Côté joueur : 📈 Moi › Mon carnet (ses données du téléphone)
+function blocMonCarnet() {
+  const m = moi();
+  const scores = lireScores();
+  const prepa = maPrepaLocale().seances;   // prepa.js
+  const forme = maFormeLocale().reponses;  // forme.js
+  const ladders = mesLadders();            // exos-altus.js
+  const ressentis = mesConsignes().ressentis;
+  const journee = (d) => {
+    const exos = [];
+    ITEMS_ALTUS.forEach((it) => {
+      if (it.id === "pelz-total") return;
+      (scores[it.id] || []).forEach((s) => { if (s.d === d) exos.push({ it, v: s.v, cat: categorieRapport(it.id) }); });
+    });
+    return { exos, ladders: ladders.filter((l) => l.d === d), prepa: prepa.filter((s) => s.d === d), forme: forme.find((r) => r.d === lendemain(d)) || null,
+      ressentis: ressentis.filter((r) => r.d === d),
+      matchs: ((groupeDonnees && groupeDonnees.matchs) || []).filter((x) => x.date === d && [x.j1, x.j2].some((p) => slugPrenom(p) === slugPrenom(m.prenom))) };
+  };
+  return `<details class="pr-categorie carnet-moi" ${ficheOuverte.has("mon-carnet") ? "open" : ""} data-fiche="mon-carnet"><summary>📅 Mon carnet jour par jour</summary>${blocCarnet(journee, { joueur: true })}</details>`;
+}

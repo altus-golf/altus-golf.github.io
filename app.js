@@ -823,6 +823,7 @@ function vueMoi() {
   const hist = {};
   for (const [id, liste] of Object.entries(lireScores())) if (Array.isArray(liste) && liste.length) hist[id] = liste.map((s) => [s.d, s.v]);
   return `<p class="semaine-info">${exosDeLaSemaine()} exo${exosDeLaSemaine() > 1 ? "s" : ""} joué${exosDeLaSemaine() > 1 ? "s" : ""} cette semaine</p>
+    ${blocMonCarnet()}
     ${blocRecords(hist, "⭐ Mes records")}
     ${blocLaddersListe(mesLadders(), "🪜 Mes Ladders")}
     ${blocDetailExos()}`;   // exos-altus.js
@@ -987,6 +988,7 @@ function vueCoachJoueur() {
   html += `<div class="filtres">${joueurs.map((x) => `<button type="button" class="filtre ${x.uid === j.uid ? "actif" : ""}" data-a="coach-joueur" data-uid="${echapper(x.uid)}">${echapper(x.prenom)}${numero(x) ? `<sup>${numero(x)}</sup>` : ""}${x.source === "classeur" ? " 📄" : ""}</button>`).join("")}</div>
     <h2 class="fiche-nom">${echapper(j.prenom)}${j.source === "classeur" ? " 📄" : ""}</h2>
     ${vueEnsembleJoueur(j)}
+    ${sectionCarnetJoueur(j)}
     ${sectionFiche("jeu", "⛳ Petit jeu, putting et Test Center", `${Object.values(j.exos).reduce((t, e) => t + e.n, 0)} scores cette année`, blocTableauJoueur(j) + blocDistances(j) + blocRecords(j.hist, `📈 Progrès de ${echapper(j.prenom)}`, { coach: true }))}
     ${sectionLaddersJoueur(j)}
     ${sectionDetailTCJoueur(j)}
@@ -1363,6 +1365,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const a = bouton.dataset.a;
     if (a === "vue") changerVue(bouton.dataset.vue);
     if (a === "ouvrir-coach") changerVue("coach");
+    if (a === "carnet-periode") { periodeCarnet = bouton.dataset.p; afficherVue(); return; }   // coach.js : 📅 jour par jour
     if (a === "classement-complet") {   // dérouler / réduire un classement (joueurs et coachs)
       const cle = bouton.dataset.cle;
       if (classementsOuverts.has(cle)) classementsOuverts.delete(cle); else classementsOuverts.add(cle);

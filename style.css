@@ -1541,3 +1541,15 @@ body.rapport-ouvert { overflow: hidden; }
 .detail-tc-champs { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 8px; margin: 8px 0; }
 .detail-tc-champs label { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; font-weight: 600; }
 .detail-tc-champs input { width: 100%; }
+
+/* 📅 Carnet jour par jour (fiche joueur coach + 📈 Moi, 18/12/2026) */
+.kpis-carnet { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 700px) { .kpis-carnet { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.carnet-bande { display: flex; flex-wrap: wrap; gap: 3px; margin: 4px 0 14px; }
+.carnet-case { width: 14px; height: 14px; border-radius: 3px; }
+.carnet-case.vide { background: transparent; border: 1px solid var(--bord); box-sizing: border-box; }
+.carnet-semaine { font-family: var(--police-titres); font-size: 1rem; margin: 16px 0 4px; padding-bottom: 4px; border-bottom: 1.5px solid var(--accent); }
+.carnet-semaine small { font-family: Inter, system-ui, sans-serif; font-weight: 500; color: var(--texte-doux); font-size: 0.82rem; margin-left: 6px; }
+.carnet-jour { padding: 8px 0; }
+.carnet-jour.vide { display: flex; justify-content: space-between; gap: 10px; color: var(--texte-doux); font-size: 0.85rem; padding: 6px 0; border-bottom: 1px solid var(--separateur); }
+.carnet-moi > summary { font-family: var(--police-titres); font-weight: 700; }
