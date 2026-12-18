@@ -14,7 +14,7 @@
 
 const ONGLETS_COACH = [
   ["c-aujourdhui", "👥 Équipe"], ["c-semaine", "📅 Semaine"], ["c-forme", "💪 Forme du groupe"], ["c-equipe", "📋 Tableau des exos"],
-  ["c-classements", "🏆 Classements"], ["c-pelz", "🏌️ Pelz"], ["c-matchs", "⚔️ Matchs"], ["c-prepa", "🏋️ Prépa du groupe"],
+  ["c-classements", "🏆 Classements"], ["c-pelz", "🏌️ Pelz"], ["c-matchs", "⚔️ Matchs"], ["c-competitions", "🏆 Compétitions"], ["c-prepa", "🏋️ Prépa du groupe"],
   ["c-joueur", "👤 Joueur"], ["c-distances", "🎯 Distances"], ["c-verifier", "⚠️ À vérifier"],
   ["c-calendrier", "🗓️ Calendrier"], ["c-seuils", "🎚️ Seuils et groupes"], ["c-gestion", "⚙️ Défis et rapports"],
 ];
@@ -30,7 +30,7 @@ const ONGLETS_COACH = [
 const SECTIONS_COACH = [
   ["c-aujourdhui", "👥 Équipe", ["c-aujourdhui"]],
   ["s-joueur", "👤 Joueurs", ["c-joueur"]],
-  ["s-groupe", "📊 Groupe", ["c-semaine", "c-equipe", "c-classements", "c-pelz", "c-matchs", "c-distances", "c-forme", "c-prepa"]],
+  ["s-groupe", "📊 Groupe", ["c-semaine", "c-equipe", "c-classements", "c-pelz", "c-matchs", "c-competitions", "c-distances", "c-forme", "c-prepa"]],
   ["s-gestion", "⚙️ Réglages", ["c-seuils", "c-verifier", "c-calendrier", "c-gestion"]],
 ];
 const sectionDe = (id) => SECTIONS_COACH.find(([, , vues]) => vues.includes(id)) || SECTIONS_COACH[0];
@@ -126,7 +126,11 @@ function actionInterfaceCoach(a, bouton) {
     afficherVue(); return true;
   }
   if (a === "coach-filtre-jour") { filtreJour = bouton.dataset.f; afficherVue(); return true; }
-  if (a === "coach-ouvrir-joueur") { joueurCoach = bouton.dataset.uid; listeJoueursCoach = false; ongletCoach = "c-joueur"; afficherVue(); window.scrollTo(0, 0); return true; }
+  if (a === "coach-ouvrir-joueur") {
+    joueurCoach = bouton.dataset.uid; listeJoueursCoach = false; ongletCoach = "c-joueur";
+    if (bouton.dataset.onglet) ongletFiche = bouton.dataset.onglet;   // joueurs.js : ouvrir directement un onglet de la fiche
+    afficherVue(); window.scrollTo(0, 0); return true;
+  }
   return false;
 }
 
@@ -650,6 +654,7 @@ function vueCoachAujourdhui() {
         <ul class="liste-commentaires">${indispo.map((l) => `<li><strong>${echapper(l.x.j.prenom)}</strong><span>${pastilleStatut(l.r.dispo === "malade" || l.r.dispo === "blesse" ? "rouge" : "gris", texteDispo(l.r.dispo))}</span></li>`).join("")}</ul>
         <p class="petit">Déclaré par le joueur dans la Forme du matin. Les autres sont à l'entraînement (ou n'ont pas encore répondu).</p></section>` : "";
     })()}
+    ${formesOk ? blocSanteASuivre(lignes) : ""}
     ${commentaires.length ? `<section class="bloc pr-bloc bloc-commentaires"><h2 class="bloc-titre">💬 Commentaires du matin</h2>
       <ul class="liste-commentaires">${commentaires.map((l) => `<li><strong>${echapper(l.x.j.prenom)}</strong><span>${echapper(l.r.com)}</span></li>`).join("")}</ul></section>` : ""}
     <section class="bloc pr-bloc">
@@ -745,7 +750,7 @@ function sectionFormeJoueur(j) {
   const depuis7 = dateEnTexte(ajouterJours(new Date(), -7));
   const charge7 = f.reponses.filter((x) => x.d > depuis7).reduce((t, x) => t + chargeJour(x), 0);
   return sectionFiche("forme", "💪 Forme et charge", derniere ? `dernière réponse ${echapper(dateLisible(derniere.d))} · charge 7 j ${nombreUA(charge7)} UA` : "jamais remplie",
-    f.reponses.length ? `<h3 class="sous-titre-charge">📊 Charge</h3>${contenuCharge(f.reponses)}<h3 class="sous-titre-charge">📈 Monotonie et contrainte</h3>${blocMonotonie(f.reponses)}<h3 class="sous-titre-charge">7 derniers questionnaires</h3>${tableauReponsesForme(f.reponses, 7)}${blocSanteJoueur(f.reponses)}`
+    f.reponses.length ? `<h3 class="sous-titre-charge">📊 Charge</h3>${contenuCharge(f.reponses)}<h3 class="sous-titre-charge">📈 Monotonie et contrainte</h3>${blocMonotonie(f.reponses)}<h3 class="sous-titre-charge">7 derniers questionnaires</h3>${tableauReponsesForme(f.reponses, 7)}${blocSanteJoueur(f.reponses)}${blocSuiviSante(j)}`
       : `<p class="petit">${echapper(j.prenom)} n'a encore jamais rempli la Forme du matin.</p>`);
 }
 
@@ -1010,7 +1015,7 @@ function grilleEquipe(lignes) {
       <td data-label="Balles 7 j">${b === null ? "—" : b.toLocaleString("fr-FR")}</td>
       <td data-label="Exos sem.">${jauge(g.l.semaine, EXOS_ATTENDUS_SEMAINE)}</td>
       <td data-label="Prépa">${g.prepa === null ? "…" : jauge(g.prepa, 3)}</td>
-      <td data-label="Santé">${pastilleStatut(g.sante.code, g.sante.texte)}${g.sante.zone ? `<small>${echapper(g.sante.zone)}</small>` : ""}</td>
+      <td data-label="Santé">${pastilleStatut(g.sante.code, g.sante.texte)}${g.sante.zone ? `<small>${echapper(g.sante.zone)}</small>` : ""}${texteSuiviSante(g.l.x.j, g.sante)}</td>
       <td data-label="Rempl. 28 j" class="${g.rem < SEUIL_REMPLISSAGE ? "texte-corail" : ""}"><strong>${g.rem} %</strong></td>
       <td data-label="Dernière saisie" class="${g.der.vieux ? "texte-corail" : ""}">${g.der.texte}</td>
     </tr>`; }).join("")}</tbody></table></div>

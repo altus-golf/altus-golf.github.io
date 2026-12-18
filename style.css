@@ -1685,3 +1685,23 @@ nav.onglets-fiche, nav.filtres { max-width: none; margin-left: 0; margin-right: 
 @media (prefers-color-scheme: dark) { :root:not([data-theme="clair"]) .moi-barre, :root:not([data-theme="clair"]) .case-remplie { fill: #7E93C2; background: #7E93C2; } }
 /* Cartes de jeu (Règles + Commencer côte à côte) : le bandeau de date passe dessous, sur toute la largeur */
 .carte:has(> .zone-trefle) > details.jour-score { grid-column: 1 / -1; margin-top: 8px; }
+
+/* ---------- Version 2, étape 5 (18/12/2026) : résultats de compétition, suivi santé ---------- */
+.tableau-resultats input.res-champ { width: 4.2em; min-height: 40px; text-align: center; border: 1px solid var(--bord); border-radius: 8px; background: var(--champ); color: var(--texte); font: inherit; }
+.tableau-resultats input.res-note { width: 12em; text-align: left; padding: 0 8px; }
+.tableau-resultats th[scope="row"] { text-align: left; white-space: nowrap; }
+.bloc-resultats .cal-actions { margin-top: 10px; }
+.sante-a-suivre { color: var(--corail-texte); font-weight: 700; }
+.suivi-sante { margin-top: 14px; }
+.suivi-sante h3 small { font-weight: 500; color: var(--texte-doux); font-size: 0.8rem; }
+.liste-suivis { margin-top: 10px; }
+.suivi-sante-champs { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; max-width: 640px; margin-bottom: 10px; }
+.suivi-sante-champs .prepa-champ { width: 100%; }
+.suivi-sante-champs textarea { width: 100%; box-sizing: border-box; }
+@media (min-width: 700px) { .suivi-sante-champs { grid-template-columns: 260px minmax(0, 1fr); align-items: start; } }
+@media (max-width: 700px) {
+  .tableau-resultats input.res-champ { width: 3.3em; min-height: 38px; }
+  .tableau-resultats input.res-note { width: 9em; }
+  .tableau-resultats th, .tableau-resultats td { padding: 6px 4px; }
+}
+.cal-podium { color: var(--texte); font-weight: 600; }
