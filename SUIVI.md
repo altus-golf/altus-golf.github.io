@@ -249,3 +249,6 @@
 - Navigation coach : Équipe, Joueurs, Groupe + Réglages (Forme et Prépa du groupe rangées dans Groupe ; À vérifier, Calendrier, Défis et rapports dans Réglages).
 - Joueurs : la liste (groupe, âge, exos de la semaine, dernière saisie, compte) + Ajouter un joueur, puis la fiche en 7 onglets.
 
+
+## 18/12/2026 — v99 : plus d'alerte « saisi 2 fois le même jour »
+- Faire le même exo plusieurs fois dans la journée est normal : tous les scores sont comptés et ne sont plus signalés dans ⚠️ À vérifier, ☀️ Aujourd'hui (à faire) ni dans l'onglet « À vérifier » / les lignes orange du rapport Excel.

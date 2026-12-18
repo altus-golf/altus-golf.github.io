@@ -541,15 +541,14 @@ function scoresAVerifier(donnees) {
   const parJoueur = new Map();
   const noter = (x, texte) => { if (!parJoueur.has(x)) parJoueur.set(x, []); parJoueur.get(x).push(texte); };
   donnees.forEach((x) => ITEMS_ALTUS.forEach((it) => {
-    const vus = {};
-    x.scores[it.id].forEach(([d, v]) => { vus[d + "|" + v] = (vus[d + "|" + v] || 0) + 1; });
-    x.scores[it.id].forEach(([d, v], i) => {
+    // Le même exo plusieurs fois le même jour (même score compris) est NORMAL : tout est noté,
+    // ce n'est plus signalé (demande de l'utilisateur, 18/12/2026)
+    x.scores[it.id].forEach(([d, v]) => {
       const raisons = [];
       if (d < DEBUT_SAISON) raisons.push("date avant la saison");     // classeur.js
       if (d > aujourdhui) raisons.push("date dans le futur");
       if (v > it.max) raisons.push(`au-dessus du maximum (${it.max})`);
       if (!it.id.startsWith("tc-") && !Number.isInteger(v)) raisons.push("score à virgule");
-      if (vus[d + "|" + v] > 1 && x.scores[it.id].findIndex(([dd, vv]) => dd === d && vv === v) === i) raisons.push(`saisi ${vus[d + "|" + v]} fois le même jour`);
       if (raisons.length) noter(x, `<strong>${echapper(it.titre)}</strong> · ${echapper(dateLisible(d))} : ${echapper(texteScore(it.id, v))} <small>(${raisons.join(", ")})</small>`);
     });
   }));
@@ -568,7 +567,7 @@ function vueCoachVerifier() {
         <ul class="liste-verifier">${l.map((t) => `<li>${t}</li>`).join("")}</ul>
         <button type="button" class="bouton" data-a="coach-ouvrir-joueur" data-uid="${echapper(x.j.uid)}">Ouvrir la fiche pour corriger (✏️ Effacer / ➕ Ajouter)</button>
       </details>`).join("") : `<p class="petit">✅ Rien à signaler : dates et scores cohérents.</p>`}
-      <p class="petit">Contrôles : date avant le début de saison (${echapper(dateLisible(DEBUT_SAISON))}) ou dans le futur, score au-dessus du maximum, score à virgule (sauf Test Center), même score saisi plusieurs fois le même jour. Sur les 30 derniers scores de chaque exo.</p>
+      <p class="petit">Contrôles : date avant le début de saison (${echapper(dateLisible(DEBUT_SAISON))}) ou dans le futur, score au-dessus du maximum, score à virgule (sauf Test Center). Le même exo plusieurs fois dans la journée est normal (tout est compté). Sur les 30 derniers scores de chaque exo.</p>
     </section>
     <section class="bloc pr-bloc">
       <h2 class="bloc-titre">👀 Joueurs à relancer</h2>

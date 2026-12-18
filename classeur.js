@@ -578,16 +578,13 @@ async function telechargerRapport() {
     const toutes = [];
     donnees.forEach((x) => items.forEach((it) => x.scores[it.id].forEach(([d, v]) => toutes.push({ d, j: x.nom, it, v, origine: x.origine, alerte: "" }))));
     toutes.sort((a, b) => b.d.localeCompare(a.d) || a.j.localeCompare(b.j, "fr"));
-    // Alertes ligne par ligne
-    const vus = {};
-    toutes.forEach((s) => { const k = `${s.j}|${s.it.id}|${s.d}|${s.v}`; vus[k] = (vus[k] || 0) + 1; });
+    // Alertes ligne par ligne (le même exo plusieurs fois le même jour est normal : plus signalé, 18/12/2026)
     toutes.forEach((s) => {
       const m = [];
       if (s.d < DEBUT_SAISON) m.push("date avant la saison");
       if (s.d > aujourdhui) m.push("date dans le futur");
       if (s.v > s.it.max) m.push(`au-dessus du maximum (${s.it.max})`);
       if (!s.it.id.startsWith("tc-") && !Number.isInteger(s.v)) m.push("score à virgule");
-      if (vus[`${s.j}|${s.it.id}|${s.d}|${s.v}`] > 1) m.push("doublon possible");
       s.alerte = m.join(" · ");
     });
     titreFeuille(fsa, "Saisie : toutes les données", "Une ligne par score, du plus récent au plus ancien. Filtres sur la ligne de titres. En orange : ligne à vérifier.");
@@ -944,7 +941,6 @@ async function telechargerRapport() {
     };
     const avant = toutes.filter((s) => s.d < DEBUT_SAISON), futur = toutes.filter((s) => s.d > aujourdhui);
     const impossibles = toutes.filter((s) => s.v > s.it.max || (!s.it.id.startsWith("tc-") && !Number.isInteger(s.v)));
-    const doublons = toutes.filter((s, i) => vus[`${s.j}|${s.it.id}|${s.d}|${s.v}`] > 1 && toutes.findIndex((t) => t.j === s.j && t.it.id === s.it.id && t.d === s.d && t.v === s.v) === i);
     const partiels = donnees.filter((x) => !x.complet).map((x) => x.nom);
     const sansScore = donnees.filter((x) => !items.some((it) => x.scores[it.id].length)).map((x) => x.nom);
     const importes = donnees.filter((x) => x.j.source === "classeur").map((x) => x.nom);
@@ -952,7 +948,6 @@ async function telechargerRapport() {
       [`Dates avant le début de saison (${dateRapport(DEBUT_SAISON)})`, avant.length, parJoueur(avant) || "Aucune"],
       ["Dates dans le futur", futur.length, parJoueur(futur) || "Aucune"],
       ["Scores impossibles (au-dessus du maximum ou à virgule)", impossibles.length, parJoueur(impossibles) || "Aucun"],
-      ["Doublons possibles (même exo, même jour, même score)", doublons.length, parJoueur(doublons) || "Aucun"],
       ["Historique incomplet (30 derniers scores par exo)", partiels.length, partiels.length ? `${partiels.join(", ")} : la sauvegarde complète arrivera quand le joueur ouvrira le site.` : "Aucun"],
       ["Joueurs sans aucun score", sansScore.length, sansScore.join(", ") || "Aucun"],
       ["Historique du classeur pas encore repris", importes.length, importes.length ? `${importes.join(", ")} : pas encore inscrits sur le site.` : "Aucun"],
