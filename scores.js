@@ -48,11 +48,60 @@ function resumeScores(liste, idFiche) {
   return { dernier: liste[liste.length - 1], record: meilleurScore(idFiche, liste.map((s) => s.v)), nombre: liste.length };
 }
 
+/* ---------- 📅 Date du score (Version 2, étape 4, 18/12/2026) ----------
+   Pour les scores notés sur la fiche papier puis tapés plus tard : le joueur choisit
+   « Aujourd'hui », « Hier » ou un autre jour. Jamais dans le futur, jamais plus de
+   JOURS_SCORE_MAX jours en arrière. Le choix est gardé le temps de la visite seulement
+   (rechargé = retour à aujourd'hui), et il est affiché en couleur sur chaque exo. */
+const JOURS_SCORE_MAX = 14;
+let jourDuScore = null;           // null = aujourd'hui, sinon « AAAA-MM-JJ »
+
+// La date à donner au prochain score (toujours valide)
+function dateDuScore() {
+  const aujourdhui = dateEnTexte(new Date());
+  const min = dateEnTexte(ajouterJours(new Date(), -JOURS_SCORE_MAX));
+  return jourDuScore && jourDuScore >= min && jourDuScore < aujourdhui ? jourDuScore : aujourdhui;
+}
+const scoreDAujourdhui = () => dateDuScore() === dateEnTexte(new Date());
+// « mercredi 16 décembre »
+const texteJourScore = (d) => texteEnDate(d).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+
+// Le petit choix en haut de chaque exo
+function choixJourScore() {
+  const aujourdhui = dateEnTexte(new Date());
+  const hier = dateEnTexte(ajouterJours(new Date(), -1));
+  const d = dateDuScore();
+  const autre = d !== aujourdhui && d !== hier;
+  return `<details class="jour-score ${d !== aujourdhui ? "jour-score-passe" : ""}">
+    <summary>📅 ${d === aujourdhui ? "Joué aujourd'hui" : `Score rangé au <strong>${echapper(texteJourScore(d))}</strong>`} <small>· changer</small></summary>
+    <p class="petit">Quand as-tu fait cet exo ? (pour un score noté sur la fiche papier)</p>
+    <div class="filtres choix-jour-score">
+      <button type="button" class="filtre ${d === aujourdhui ? "actif" : ""}" data-a="jour-score" data-j="${aujourdhui}">Aujourd'hui</button>
+      <button type="button" class="filtre ${d === hier ? "actif" : ""}" data-a="jour-score" data-j="${hier}">Hier</button>
+      <label class="filtre ${autre ? "actif" : ""}">Autre jour <input type="date" class="jour-score-date" value="${autre ? d : ""}" min="${dateEnTexte(ajouterJours(new Date(), -JOURS_SCORE_MAX))}" max="${aujourdhui}" aria-label="Autre jour"></label>
+    </div>
+    <p class="petit">Jamais dans le futur, au plus ${JOURS_SCORE_MAX} jours en arrière. Le Pelz va dans la semaine de ce jour-là.</p>
+  </details>`;
+}
+function changerJourScore(d) {
+  jourDuScore = d && d !== dateEnTexte(new Date()) ? d : null;
+  const garde = dateDuScore();
+  if (jourDuScore && garde !== jourDuScore) { jourDuScore = null; afficherMessage(`Choisis un jour entre aujourd'hui et il y a ${JOURS_SCORE_MAX} jours.`); }
+  afficherVue();   // app.js : tous les exos affichent la nouvelle date
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-a='jour-score']");
+  if (b) changerJourScore(b.dataset.j);
+});
+document.addEventListener("change", (e) => {
+  if (e.target.classList && e.target.classList.contains("jour-score-date")) changerJourScore(e.target.value);
+});
+
 // Ajoute un score (id = un des ITEMS_ALTUS, exos-altus.js), sans rien d'autre
 function enregistrerScoreSansSuite(id, valeur) {
   const scores = lireScores();
   const liste = Array.isArray(scores[id]) ? scores[id] : [];
-  liste.push({ t: Date.now(), d: dateEnTexte(new Date()), v: valeur });
+  liste.push({ t: Date.now(), d: dateDuScore(), v: valeur });
   scores[id] = liste;
   ecrireStockage("scores", scores, PREFIXE_SCORES);
 }

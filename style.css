@@ -1648,3 +1648,40 @@ nav.onglets-fiche, nav.filtres { max-width: none; margin-left: 0; margin-right: 
 .seuil-valeur small { min-width: 64px; }
 .boutons-ligne { display: flex; flex-wrap: wrap; gap: 10px; margin: 4px 0 16px; }
 @media (max-width: 700px) { .grille-equipe { min-width: 0; } }
+
+/* ---------- Version 2, étape 4 (18/12/2026) : date du score, monotonie, écran Moi ---------- */
+/* 📅 Quand as-tu fait cet exo ? */
+.jour-score { margin: 4px 0 10px; font-size: 0.9rem; }
+/* Le bandeau reste une ligne de texte (et pas un bouton comme « Règles ») */
+.carte > details.jour-score > summary { display: block; min-height: 0; cursor: pointer; color: var(--texte-doux); font-weight: 500; padding: 6px 0; list-style: none;
+  border: none; background: none; border-radius: 0; width: auto; }
+.carte > details.jour-score > summary::-webkit-details-marker { display: none; }
+.carte > details.jour-score > summary::before { content: none; }
+.carte > details.jour-score > summary strong { font-weight: 700; }
+.carte > details.jour-score-passe > summary { color: var(--corail-texte); background: var(--corail-fond); border-radius: 10px; padding: 8px 12px; }
+.carte > details.jour-score[open] > summary { margin-bottom: 4px; }
+.choix-jour-score { margin: 6px 0; }
+.choix-jour-score label.filtre { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.choix-jour-score input[type="date"] { min-height: 36px; border: 1px solid var(--bord); border-radius: 8px; background: var(--champ); color: var(--texte); font: inherit; padding: 2px 6px; }
+/* Monotonie et contrainte (fiche du joueur) */
+.kpis-monotonie .kpi .statut { align-self: flex-start; margin-top: 4px; }
+.kpis-monotonie .kpi span.statut-forme-vert { color: var(--vert-texte); }
+.kpis-monotonie .kpi span.statut-forme-orange { color: var(--orange-texte); }
+.kpis-monotonie .kpi span.statut-forme-rouge { color: var(--rouge-texte); }
+@media (min-width: 700px) { .kpis-monotonie { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1100px) { .kpis-monotonie { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+/* 📈 Moi : régularité, forme, charge (sans couleur d'alerte) */
+.moi-serie { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.moi-serie strong { font-family: var(--police-titres); font-size: 1.6rem; color: var(--texte); }
+.cases-jours { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 4px; margin: 8px 0; }
+.case-jour { height: 18px; border-radius: 4px; background: var(--separateur); }
+.case-remplie { background: var(--accent); }
+.case-aujourdhui { outline: 2px solid var(--corail); outline-offset: 1px; }
+.graphique-moi { display: block; width: 100%; max-width: 520px; height: auto; margin: 6px 0; }
+.graphique-moi .ch-axe { font-size: 11px; }
+.moi-barre { fill: var(--accent); }
+.moi-barre-partielle { opacity: 0.5; }
+:root[data-theme="sombre"] .moi-barre, :root[data-theme="sombre"] .case-remplie { fill: #7E93C2; background: #7E93C2; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="clair"]) .moi-barre, :root:not([data-theme="clair"]) .case-remplie { fill: #7E93C2; background: #7E93C2; } }
+/* Cartes de jeu (Règles + Commencer côte à côte) : le bandeau de date passe dessous, sur toute la largeur */
+.carte:has(> .zone-trefle) > details.jour-score { grid-column: 1 / -1; margin-top: 8px; }

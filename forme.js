@@ -564,6 +564,189 @@ function chargeParSemaine(reponses) {
     + `<p class="petit">Sous chaque semaine : jours renseignés (6/7 = 6 jours sur 7). Un total avec des jours sans réponse est sous-estimé.</p>`;
 }
 
+/* ---------- Monotonie et contrainte de la semaine (Version 2, étape 4, 18/12/2026) ----------
+   Foster (1998) : monotonie = charge moyenne par jour ÷ écart-type des 7 jours (des journées
+   toutes pareilles = monotonie élevée) ; contrainte = charge de la semaine × monotonie.
+   Pas de seuil universel : chaque semaine est comparée à SA norme = ses 4 semaines complètes
+   d'avant (orange au-dessus de la moyenne + 1 écart-type, rouge + 2, comme la Forme).
+   Les jours sans réponse sont laissés de côté (pas comptés à 0) : il faut au moins
+   MONOTONIE_MIN_JOURS jours renseignés sur 7. Balles = total de la semaine, facultatif. */
+const SEMAINES_MONOTONIE = 8;
+const MONOTONIE_MIN_JOURS = 5;
+const NORME_SEMAINES = 4;
+function semainesMonotonie(reponses, n = SEMAINES_MONOTONIE) {
+  const parJour = new Map(reponses.map((r) => [r.d, r]));
+  const hier = ajouterJours(new Date(), -1);
+  // n semaines affichées + 4 de plus pour la norme de la plus ancienne
+  const premierLundi = dateEnTexte(ajouterJours(texteEnDate(lundiDe(hier)), -7 * (n + NORME_SEMAINES - 1)));
+  const semaines = [];
+  joursCharge(reponses, premierLundi).forEach((j) => {
+    const lundi = lundiDe(texteEnDate(j.d));
+    let s = semaines[semaines.length - 1];
+    if (!s || s.lundi !== lundi) semaines.push((s = { lundi, jours: 0, charges: [], rpe: [], balles: 0, joursBalles: 0 }));
+    s.jours++;
+    if (!j.rep) return;
+    s.charges.push(j.golf + j.prepa);
+    const r = parJour.get(dateEnTexte(ajouterJours(texteEnDate(j.d), 1)));   // réponse du lendemain matin
+    if (r.golfMin && r.golfRpe !== null) s.rpe.push(r.golfRpe);
+    if (r.prepaMin && r.prepaRpe !== null) s.rpe.push(r.prepaRpe);
+    if (Number.isInteger(r.balles)) { s.balles += r.balles; s.joursBalles++; }
+  });
+  semaines.forEach((s) => {
+    s.rep = s.charges.length;
+    s.charge = s.charges.reduce((a, b) => a + b, 0);
+    s.rpeMoy = s.rpe.length ? s.rpe.reduce((a, b) => a + b, 0) / s.rpe.length : null;
+    s.monotonie = null; s.contrainte = null;
+    if (s.rep >= MONOTONIE_MIN_JOURS) {
+      const { moy, et } = moyenneEcart(s.charges);
+      // Écart-type nul (7 jours identiques, ou que du repos) : pas de monotonie calculable
+      if (et > 0) { s.monotonie = moy / et; s.contrainte = s.charge * s.monotonie; }
+    }
+  });
+  // Norme de chaque semaine : ses 4 semaines complètes d'avant qui ont la valeur (au moins 3)
+  const norme = (i, cle) => {
+    const l = semaines.slice(0, i).filter((w) => w.jours === 7 && w[cle] !== null).slice(-NORME_SEMAINES).map((w) => w[cle]);
+    return l.length >= 3 ? moyenneEcart(l) : null;
+  };
+  semaines.forEach((s, i) => { s.normes = { charge: norme(i, "charge"), monotonie: norme(i, "monotonie"), contrainte: norme(i, "contrainte") }; });
+  return semaines.slice(-n);
+}
+// Couleur d'une valeur face à sa norme (orange + 1 écart-type, rouge + 2 : mêmes réglages que la Forme)
+function statutNorme(v, nm) {
+  if (v === null || !nm || !(nm.et > 0)) return null;
+  return v > nm.moy + HOOPER_ET_ROUGE * nm.et ? "rouge" : v > nm.moy + HOOPER_ET_ORANGE * nm.et ? "orange" : "vert";
+}
+const virgule1 = (v) => (v === null ? "—" : String(Math.round(v * 10) / 10).replace(".", ","));
+function blocMonotonie(reponses) {
+  const semaines = semainesMonotonie(reponses);
+  if (!semaines.some((s) => s.rep)) return "";
+  const completes = semaines.filter((s) => s.jours === 7);
+  const s = completes[completes.length - 1];
+  const mot = { vert: "Habituel", orange: "Au-dessus", rouge: "Bien au-dessus" };
+  // nm = texte de sa norme, null = pas encore assez de semaines, false = pas de norme pour ce chiffre
+  const chiffre = (lab, val, nm, st, aide) => `<div class="kpi"><span>${lab}</span><strong>${val}</strong>
+    <small>${[nm === false ? "" : nm ? `sa norme : ${nm}` : "norme : pas encore assez de semaines", aide || ""].filter(Boolean).join(" · ")}</small>${st ? pastilleStatut(st, mot[st]) : ""}</div>`;   // coach.js
+  const tete = s ? `<p class="petit"><strong>Semaine du ${echapper(dateLisible(s.lundi))}</strong> (dernière semaine complète, ${s.rep}/7 jours renseignés)</p>
+    <div class="kpis kpis-monotonie">
+      ${chiffre("Charge de la semaine", `${nombreUA(s.charge)} UA`, s.normes.charge && `${nombreUA(s.normes.charge.moy)} UA`, statutNorme(s.charge, s.normes.charge))}
+      ${chiffre("Monotonie", virgule1(s.monotonie), s.normes.monotonie && virgule1(s.normes.monotonie.moy), statutNorme(s.monotonie, s.normes.monotonie), s.monotonie === null ? `il faut ${MONOTONIE_MIN_JOURS} jours renseignés` : "moyenne ÷ écart-type des jours")}
+      ${chiffre("Contrainte", s.contrainte === null ? "—" : nombreUA(s.contrainte), s.normes.contrainte && nombreUA(s.normes.contrainte.moy), statutNorme(s.contrainte, s.normes.contrainte), "charge × monotonie")}
+      ${chiffre("RPE moyen des séances", virgule1(s.rpeMoy), false, null, `${s.rpe.length} séance${s.rpe.length > 1 ? "s" : ""}`)}
+      ${chiffre("Balles de la semaine", s.joursBalles ? s.balles.toLocaleString("fr-FR") : "—", false, null, s.joursBalles ? `notées ${s.joursBalles} jour${s.joursBalles > 1 ? "s" : ""} sur 7` : "pas notées (facultatif)")}
+    </div>` : `<p class="petit">Pas encore de semaine complète.</p>`;
+  const lignes = [...semaines].reverse().map((w) => {
+    const c = (v, txt, nm) => { const st = statutNorme(v, nm); return `<td class="nombre">${st && st !== "vert" ? pastilleStatut(st, txt) : txt}</td>`; };
+    return `<tr><td>${echapper(dateLisible(w.lundi))}${w.jours < 7 ? " <small>(en cours)</small>" : ""}</td><td class="nombre">${w.rep}/${w.jours}</td>
+      ${c(w.jours === 7 ? w.charge : null, nombreUA(w.charge), w.normes.charge)}${c(w.jours === 7 ? w.monotonie : null, virgule1(w.monotonie), w.normes.monotonie)}
+      ${c(w.jours === 7 ? w.contrainte : null, w.contrainte === null ? "—" : nombreUA(w.contrainte), w.normes.contrainte)}
+      <td class="nombre">${virgule1(w.rpeMoy)}</td><td class="nombre">${w.joursBalles ? w.balles.toLocaleString("fr-FR") : "—"}</td></tr>`;
+  }).join("");
+  return `<div class="bloc-monotonie">${tete}
+    <details class="corriger-score"><summary>Semaine par semaine (${semaines.length} semaines)</summary>
+      <div class="tableau-defilant"><table class="tableau-admin tableau-coach">
+        <thead><tr><th>Semaine du</th><th>Jours</th><th>Charge (UA)</th><th>Monotonie</th><th>Contrainte</th><th>RPE moyen</th><th>Balles</th></tr></thead>
+        <tbody>${lignes}</tbody></table></div>
+    </details>
+    <p class="petit">Monotonie et contrainte : Foster (1998). À lire pour ce joueur seulement, sans seuil universel : comparées à ses ${NORME_SEMAINES} semaines complètes d'avant (orange au-dessus de sa moyenne + ${HOOPER_ET_ORANGE} écart-type, rouge + ${HOOPER_ET_ROUGE}, comme la Forme). Les jours sans réponse ne comptent pas ; il faut au moins ${MONOTONIE_MIN_JOURS} jours renseignés sur 7.</p></div>`;
+}
+
+/* ---------- Joueur : 📈 Moi › régularité, forme et charge (Version 2, étape 4) ----------
+   Seulement SA propre évolution, en clair, SANS couleur d'alerte (les couleurs restent
+   pour les coachs). Série = jours de suite avec la Forme du matin remplie. */
+const JOURS_REGULARITE = 28;
+const SEMAINES_MOI = 4;
+
+// Série en cours (aujourd'hui compte s'il est rempli, sinon on part d'hier) et record
+function serieForme(reponses) {
+  const jours = new Set(reponses.map((r) => r.d));
+  let d = new Date();
+  if (!jours.has(dateEnTexte(d))) d = ajouterJours(d, -1);
+  let enCours = 0;
+  while (jours.has(dateEnTexte(d))) { enCours++; d = ajouterJours(d, -1); }
+  let record = 0, suite = 0, avant = null;
+  [...jours].sort().forEach((j) => {
+    suite = avant && dateEnTexte(ajouterJours(texteEnDate(avant), 1)) === j ? suite + 1 : 1;
+    record = Math.max(record, suite);
+    avant = j;
+  });
+  return { enCours, record };
+}
+// Petites barres verticales (une par semaine) + pointillés facultatifs = son habitude
+function barresMoi(points, habitude) {
+  const L = 330, H = 110, BAS = 22;
+  const maxi = Math.max(1, ...points.map((p) => p.v || 0), habitude || 0) * 1.25;   // de la place au-dessus des barres pour les pointillés
+  const pas = L / points.length;
+  const y = (v) => H - BAS - (H - BAS - 6) * v / maxi;
+  let svg = points.map((p, i) => {
+    const x = i * pas + 8, l = pas - 16;
+    return `${p.v ? `<rect x="${x}" y="${y(p.v)}" width="${l}" height="${H - BAS - y(p.v)}" rx="4" class="moi-barre${p.partiel ? " moi-barre-partielle" : ""}"><title>${echapper(p.titre)}</title></rect>`
+      : `<rect x="${x}" y="${H - BAS - 2}" width="${l}" height="2" class="ch-vide"><title>${echapper(p.titre)}</title></rect>`}
+      <text x="${x + l / 2}" y="${H - 6}" text-anchor="middle" class="ch-axe">${echapper(p.etiquette)}</text>`;
+  }).join("");
+  if (habitude) svg += `<line x1="0" x2="${L}" y1="${y(habitude)}" y2="${y(habitude)}" class="ch-m28"/>`;
+  return `<svg class="graphique-moi" viewBox="0 0 ${L} ${H}" role="img" aria-label="Semaine par semaine">${svg}</svg>`;
+}
+function blocsMoiForme() {
+  const m = moi();
+  if (!m || PRENOMS_COACHS.includes(m.prenom)) return "";
+  const reponses = maFormeLocale().reponses;
+  if (!reponses.length) return `<section class="bloc pr-bloc"><h2 class="bloc-titre">🔥 Ma régularité</h2>
+    <p class="petit">Remplis la Forme du matin (onglet 🎯 Séance) : ta série de jours, ta forme et ta charge apparaîtront ici.</p></section>`;
+  // Régularité : série + 28 derniers jours
+  const { enCours, record } = serieForme(reponses);
+  const jours = new Set(reponses.map((r) => r.d));
+  const aujourdhui = dateEnTexte(new Date());
+  const cases = Array.from({ length: JOURS_REGULARITE }, (_, k) => {
+    const d = dateEnTexte(ajouterJours(new Date(), k - JOURS_REGULARITE + 1));
+    return `<span class="case-jour ${jours.has(d) ? "case-remplie" : ""} ${d === aujourdhui ? "case-aujourdhui" : ""}" title="${echapper(dateLisible(d))}${jours.has(d) ? " : remplie" : ""}"></span>`;
+  }).join("");
+  const remplis = Array.from({ length: JOURS_REGULARITE }, (_, k) => dateEnTexte(ajouterJours(new Date(), -k))).filter((d) => jours.has(d)).length;
+  const regularite = `<section class="bloc pr-bloc bloc-moi-regularite">
+    <div class="moi-serie"><h2 class="bloc-titre">🔥 Ma régularité</h2><strong>${enCours} jour${enCours > 1 ? "s" : ""} de suite</strong></div>
+    <div class="cases-jours" aria-label="${remplis} formes sur ${JOURS_REGULARITE} jours">${cases}</div>
+    <p class="petit">${remplis} forme${remplis > 1 ? "s" : ""} sur les ${JOURS_REGULARITE} derniers jours. Ton record : ${record} jour${record > 1 ? "s" : ""} de suite.${jours.has(aujourdhui) ? "" : " Remplis celle d'aujourd'hui pour continuer ta série."}</p>
+    <p class="petit">Grâce à ces réponses, ton coach adapte ta semaine (moins de volume quand tu as besoin de récupérer).</p>
+  </section>`;
+  // Forme semaine par semaine : bien-être sur 7 (7 = très bien) = 8 − moyenne des 4 notes de Hooper
+  const lundiActuel = lundiDe();
+  const semaines = Array.from({ length: SEMAINES_MOI }, (_, k) => dateEnTexte(ajouterJours(texteEnDate(lundiActuel), -7 * (SEMAINES_MOI - 1 - k))));
+  const bienEtre = semaines.map((lundi) => {
+    const fin = dateEnTexte(ajouterJours(texteEnDate(lundi), 6));
+    const l = reponses.filter((r) => r.d >= lundi && r.d <= fin);
+    return { lundi, n: l.length, v: l.length ? 8 - l.reduce((t, r) => t + indiceHooper(r), 0) / l.length / 4 : null };
+  });
+  const der = bienEtre[bienEtre.length - 1];
+  const avant = bienEtre.slice(0, -1).filter((s) => s.v !== null);
+  const habitudeForme = avant.length ? avant.reduce((t, s) => t + s.v, 0) / avant.length : null;
+  const phraseForme = der.v === null ? "Pas encore de réponse cette semaine."
+    : habitudeForme === null ? `Cette semaine : ${virgule1(der.v)} sur 7.`
+    : der.v > habitudeForme + 0.4 ? "Cette semaine : tu te sens mieux que d'habitude."
+    : der.v < habitudeForme - 0.4 ? "Cette semaine : un peu moins bien que d'habitude. Pense à bien dormir et parles-en à ton coach si besoin."
+    : "Cette semaine : comme d'habitude.";
+  const forme = `<section class="bloc pr-bloc">
+    <h2 class="bloc-titre">🙂 Ma forme, semaine par semaine</h2>
+    ${barresMoi(bienEtre.map((s, i) => ({ v: s.v, partiel: i === SEMAINES_MOI - 1, etiquette: i === SEMAINES_MOI - 1 ? "Cette sem." : dateLisible(s.lundi), titre: s.v === null ? "Pas de réponse" : `${virgule1(s.v)} sur 7 (${s.n} réponse${s.n > 1 ? "s" : ""})` })), habitudeForme)}
+    <p class="petit">Plus la barre est haute, mieux tu te sens (sommeil, fatigue, stress, courbatures). Pointillés = ton habitude. ${phraseForme}</p>
+  </section>`;
+  // Charge semaine par semaine (minutes × RPE de la veille) + balles (facultatif)
+  const sm = semainesMonotonie(reponses, SEMAINES_MOI);
+  const completes = sm.filter((s) => s.jours === 7);
+  const derniere = completes[completes.length - 1];
+  const nm = derniere && derniere.normes.charge;
+  const ecart = nm && nm.moy ? Math.round(((derniere.charge - nm.moy) / nm.moy) * 100) : null;
+  const phraseCharge = ecart === null ? "Il faut quelques semaines de réponses pour connaître ton habitude."
+    : ecart >= SEUIL_HAUSSE_CHARGE ? `Semaine dernière : <strong>plus que d'habitude</strong> (pointillés). Pense à bien dormir et parles-en à ton coach si tu as mal quelque part.`
+    : ecart <= -SEUIL_HAUSSE_CHARGE ? "Semaine dernière : moins que d'habitude."
+    : "Semaine dernière : comme d'habitude.";
+  const ballesTxt = sm.filter((s) => s.joursBalles).length ? `<p class="petit">Balles notées : ${[...sm].reverse().filter((s) => s.joursBalles).map((s) => `${s.lundi === lundiActuel ? "cette semaine" : `sem. du ${echapper(dateLisible(s.lundi))}`} <strong>${s.balles.toLocaleString("fr-FR")}</strong>`).join(" · ")}.</p>` : "";
+  const charge = `<section class="bloc pr-bloc">
+    <h2 class="bloc-titre">📊 Ma charge, semaine par semaine</h2>
+    ${barresMoi(sm.map((s) => ({ v: s.charge, partiel: s.jours < 7, etiquette: s.jours < 7 ? "Cette sem." : dateLisible(s.lundi), titre: `${nombreUA(s.charge)} UA · ${s.rep}/${s.jours} jours renseignés` })), nm ? nm.moy : null)}
+    <p class="petit">Charge = minutes × effort (RPE) de golf et de prépa. ${phraseCharge}</p>${ballesTxt}
+  </section>`;
+  return regularite + forme + charge;
+}
+
 function contenuCharge(reponses) {
   const choix = [["jours", `${JOURS_CHARGE} derniers jours`], ["semaines", "Semaine par semaine"]];
   return `<div class="zone-charge"><div class="filtres filtres-charge">${choix.map(([m, t]) => `<button type="button" class="filtre ${m === vueCharge ? "actif" : ""}" data-a="forme-coach-charge" data-m="${m}">${t}</button>`).join("")}</div>

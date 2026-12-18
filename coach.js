@@ -745,7 +745,7 @@ function sectionFormeJoueur(j) {
   const depuis7 = dateEnTexte(ajouterJours(new Date(), -7));
   const charge7 = f.reponses.filter((x) => x.d > depuis7).reduce((t, x) => t + chargeJour(x), 0);
   return sectionFiche("forme", "💪 Forme et charge", derniere ? `dernière réponse ${echapper(dateLisible(derniere.d))} · charge 7 j ${nombreUA(charge7)} UA` : "jamais remplie",
-    f.reponses.length ? `<h3 class="sous-titre-charge">📊 Charge</h3>${contenuCharge(f.reponses)}<h3 class="sous-titre-charge">7 derniers questionnaires</h3>${tableauReponsesForme(f.reponses, 7)}${blocSanteJoueur(f.reponses)}`
+    f.reponses.length ? `<h3 class="sous-titre-charge">📊 Charge</h3>${contenuCharge(f.reponses)}<h3 class="sous-titre-charge">📈 Monotonie et contrainte</h3>${blocMonotonie(f.reponses)}<h3 class="sous-titre-charge">7 derniers questionnaires</h3>${tableauReponsesForme(f.reponses, 7)}${blocSanteJoueur(f.reponses)}`
       : `<p class="petit">${echapper(j.prenom)} n'a encore jamais rempli la Forme du matin.</p>`);
 }
 
