@@ -15,7 +15,7 @@
 
 // Types d'événements : nom affiché + couleur de la pastille (le mot est toujours écrit à côté)
 const TYPES_EVENEMENTS = [
-  { id: "competition", nom: "Compétition", couleur: "#E85040" },
+  { id: "competition", nom: "Compétition", couleur: "#D65B49" },
   { id: "stage", nom: "Stage / voyage", couleur: "#2F7D8C" },
   { id: "scolaire", nom: "Scolaire / examens", couleur: "#B07A12" },
   { id: "tests", nom: "Tests", couleur: "#6A4C9C" },
