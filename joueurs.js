@@ -76,6 +76,8 @@ function normaliserPrive(x) {
   Object.entries(d.joueurs && typeof d.joueurs === "object" ? d.joueurs : {}).slice(0, 300).forEach(([cle, v]) => {
     if (!/^[a-z0-9-]{1,40}$/.test(cle) || !v || typeof v !== "object") return;
     joueurs[cle] = { groupe: texte(v.groupe, 30), nom: texte(v.nom, 40), arrivee: jourValide(v.arrivee) ? v.arrivee : "" };
+    const sante = normaliserSuivisSante(v.sante);          // Version 2, étape 5 : suivi santé (coachs seulement)
+    if (sante.length) joueurs[cle].sante = sante;
   });
   return { groupes, joueurs, seuils: normaliserSeuils(d.seuils) };
 }
@@ -316,3 +318,93 @@ document.addEventListener("change", async (e) => {
   messageCoach = (await ecrirePriveCoach(p)) || `✅ ${j.prenom} : ${s.value || "sans groupe"}.`;
   afficherVue();
 });
+
+/* ---------- 🩺 Suivi santé (Version 2, étape 5, 18/12/2026) ----------
+   Quand un joueur signale une gêne ou un problème dans la Santé de la semaine (OSTRC-H2),
+   le coach note ce qui a été fait : statut + note courte. Rangé dans le document coach
+   `prive/joueurs` (joueurs.<prénom>.sante), donc JAMAIS visible du joueur ni des autres :
+   aucune nouvelle règle Firestore. « À suivre » = gêne ou problème sans suivi noté depuis. */
+const STATUTS_SUIVI_SANTE = [
+  ["surveiller", "À surveiller"], ["soins", "Pris en charge (kiné, médecin)"],
+  ["reprise", "Reprise progressive"], ["regle", "Réglé"],
+];
+const MAX_SUIVIS_SANTE = 20;
+let messageSuiviSante = "";
+const nomStatutSuivi = (id) => (STATUTS_SUIVI_SANTE.find(([k]) => k === id) || ["", ""])[1];
+function normaliserSuivisSante(l) {
+  return (Array.isArray(l) ? l : []).filter((s) => s && jourValide(s.d) && nomStatutSuivi(s.statut))
+    .map((s) => ({ d: s.d, statut: s.statut, note: typeof s.note === "string" ? s.note.trim().slice(0, 300) : "" }))
+    .sort((a, b) => a.d.localeCompare(b.d)).slice(-MAX_SUIVIS_SANTE);
+}
+const suivisSanteDe = (j) => { const i = infosPrive(j); return (i && i.sante) || []; };
+// sante = statutSante(reponses) (forme.js). Rend { aSuivre, suivi } :
+// aSuivre = gêne ou problème sans suivi noté depuis la réponse ; suivi = dernier suivi encore utile
+function etatSuiviSante(j, sante) {
+  const l = suivisSanteDe(j);
+  const dernier = l[l.length - 1] || null;
+  if (sante.code === "rouge" || sante.code === "orange") {
+    const depuis = l.filter((s) => s.d >= sante.d);
+    return { aSuivre: !depuis.length && !!priveCoach && !priveCoach.erreur, suivi: depuis[depuis.length - 1] || null };
+  }
+  const recent = dernier && dernier.statut !== "regle" && dernier.d >= dateEnTexte(ajouterJours(new Date(), -30));
+  return { aSuivre: false, suivi: recent ? dernier : null };
+}
+// Petite ligne sous la pastille Santé de la grille Équipe
+function texteSuiviSante(j, sante) {
+  const e = etatSuiviSante(j, sante);
+  if (e.aSuivre) return `<small class="sante-a-suivre">🩺 À suivre</small>`;
+  return e.suivi ? `<small>Suivi : ${echapper(nomStatutSuivi(e.suivi.statut))}</small>` : "";
+}
+// Fiche du joueur › Charge et forme : noter le suivi + historique
+function blocSuiviSante(j) {
+  if (!priveCoach) { Promise.resolve().then(chargerPriveCoach); return ""; }
+  if (priveCoach.erreur) return `<p class="petit">Suivi santé : colle le bloc « prive » des règles Firestore pour l'activer.</p>`;
+  const l = [...suivisSanteDe(j)].reverse();
+  return `<div class="suivi-sante">
+    <h3 class="sous-titre-charge">🩺 Suivi santé <small>🔒 coachs seulement</small></h3>
+    <div class="suivi-sante-champs">
+      <label class="prepa-champ"><span>Où en est-il ?</span><select id="suivi-sante-statut" class="prepa-select">
+        ${STATUTS_SUIVI_SANTE.map(([k, n]) => `<option value="${k}">${echapper(n)}</option>`).join("")}</select></label>
+      <label class="prepa-champ prepa-champ-large"><span>Note (ce qui a été fait, consigne)</span>
+        <textarea id="suivi-sante-note" rows="2" maxlength="300" class="forme-commentaire" placeholder="ex. vu par le kiné, pas de wedge cette semaine"></textarea></label>
+    </div>
+    ${messageSuiviSante ? `<p class="${messageSuiviSante.startsWith("✅") ? "bloc-info" : "erreur"}">${echapper(messageSuiviSante)}</p>` : ""}
+    <button type="button" class="bouton principal" data-a="sante-suivi" data-uid="${echapper(j.uid)}">Noter le suivi d'aujourd'hui</button>
+    ${l.length ? `<ul class="liste-commentaires liste-suivis">${l.map((s) => `<li><strong>${echapper(dateLisible(s.d))}</strong><span>${echapper(nomStatutSuivi(s.statut))}${s.note ? ` · ${echapper(s.note)}` : ""}</span></li>`).join("")}</ul>`
+      : `<p class="petit">Aucun suivi noté pour l'instant.</p>`}
+  </div>`;
+}
+async function enregistrerSuiviSante(uid) {
+  const j = groupeDonnees && groupeDonnees.bilans.find((b) => b.uid === uid);
+  if (!j || !priveCoach || priveCoach.erreur) return "Suivi non enregistré : document coach illisible.";
+  const statut = (document.getElementById("suivi-sante-statut") || {}).value;
+  const note = ((document.getElementById("suivi-sante-note") || {}).value || "").trim().slice(0, 300);
+  if (!nomStatutSuivi(statut)) return "Choisis où en est le joueur.";
+  const p = normaliserPrive(priveCoach);
+  const cle = slugPrenom(j.prenom);
+  const x = p.joueurs[cle] || { groupe: "", nom: "", arrivee: "" };
+  const auj = dateEnTexte(new Date());
+  // Un suivi par jour : noter à nouveau le même jour remplace celui du jour
+  x.sante = normaliserSuivisSante([...(x.sante || []).filter((s) => s.d !== auj), { d: auj, statut, note }]);
+  p.joueurs[cle] = x;
+  return (await ecrirePriveCoach(p)) || `✅ Suivi noté pour ${j.prenom}.`;
+}
+// Page 👥 Équipe : joueurs avec une gêne ou un problème sans suivi noté depuis
+function blocSanteASuivre(lignes) {
+  const l = lignes.map((x) => ({ j: x.x.j, s: statutSante(x.f.reponses) }))
+    .filter((x) => (x.s.code === "rouge" || x.s.code === "orange") && etatSuiviSante(x.j, x.s).aSuivre)
+    .sort((a, b) => (a.s.code === "rouge" ? 0 : 1) - (b.s.code === "rouge" ? 0 : 1));
+  if (!l.length) return "";
+  return `<section class="bloc pr-bloc bloc-commentaires"><h2 class="bloc-titre">🩺 Santé à suivre</h2>
+    <ul class="liste-commentaires">${l.map((x) => `<li><strong>${echapper(x.j.prenom)}</strong><span>${pastilleStatut(x.s.code, x.s.texte)} ${x.s.zone ? echapper(x.s.zone) + " · " : ""}répondu le ${echapper(dateLisible(x.s.d))}
+      <button type="button" class="lien-bouton" data-a="coach-ouvrir-joueur" data-uid="${echapper(x.j.uid)}" data-onglet="forme">Noter le suivi</button></span></li>`).join("")}</ul>
+    <p class="petit">Gêne ou problème signalé dans la Santé de la semaine (OSTRC-H2), sans suivi noté depuis. Le suivi reste entre coachs.</p></section>`;
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-a='sante-suivi']");
+  if (!b) return;
+  b.disabled = true;
+  messageSuiviSante = await enregistrerSuiviSante(b.dataset.uid);
+  afficherVue();
+});
+

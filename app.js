@@ -826,6 +826,7 @@ function vueMoi() {
   for (const [id, liste] of Object.entries(lireScores())) if (Array.isArray(liste) && liste.length) hist[id] = liste.map((s) => [s.d, s.v]);
   return `<p class="semaine-info">${exosDeLaSemaine()} exo${exosDeLaSemaine() > 1 ? "s" : ""} joué${exosDeLaSemaine() > 1 ? "s" : ""} cette semaine</p>
     ${blocsMoiForme()}
+    ${(() => { const b = moi() ? blocCompetitionsJoueur(moi().prenom) : ""; return b ? `<section class="bloc pr-bloc"><h2 class="bloc-titre">🏆 Mes compétitions</h2>${b}</section>` : ""; })()}
     ${blocMonCarnet()}
     ${blocRecords(hist, "⭐ Mes records")}
     ${blocLaddersListe(mesLadders(), "🪜 Mes Ladders")}
@@ -996,7 +997,12 @@ function vueCoachJoueur() {
   const voisin = (k) => joueurs[(idx + k + joueurs.length) % joueurs.length];
   const panneaux = {
     resume: () => vueEnsembleJoueur(j) + sectionAVenirJoueur(j)
-      + SECTION_A_VENIR("🏆 Résultats de compétition", "Scores par tour, place, et les mêmes indicateurs qu'à l'entraînement (Test Center, chipping, putting) pour voir si le travail passe en tournoi.")
+      + (() => {   // Version 2, étape 5 : résultats saisis dans Réglages › Calendrier (calendrier.js)
+        const bloc = blocCompetitionsJoueur(j.prenom), n = resultatsDuJoueur(j.prenom).length;
+        return sectionFiche("competitions", "🏆 Résultats de compétition", n ? `${n} compétition${n > 1 ? "s" : ""}` : "aucun résultat",
+          (bloc || `<p class="petit">Aucun résultat saisi pour ${echapper(j.prenom)}.</p>`)
+          + `<button type="button" class="bouton" data-a="coach-onglet" data-onglet="c-calendrier">Saisir dans Réglages › Calendrier</button>`);
+      })()
       + SECTION_A_VENIR("🎯 Objectifs et observations du coach", "Objectif du cycle, ce qui a été travaillé en séance, à continuer / à changer. Repris dans le bulletin mensuel.")
       + SECTION_A_VENIR("📋 Assiduité", "Présences, retards, heures individuelles de la semaine. Repris dans le bulletin mensuel."),
     jour: () => sectionCarnetJoueur(j),
