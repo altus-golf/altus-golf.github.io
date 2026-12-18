@@ -253,7 +253,7 @@
 ## 18/12/2026 — v99 : plus d'alerte « saisi 2 fois le même jour »
 - Faire le même exo plusieurs fois dans la journée est normal : tous les scores sont comptés et ne sont plus signalés dans ⚠️ À vérifier, ☀️ Aujourd'hui (à faire) ni dans l'onglet « À vérifier » / les lignes orange du rapport Excel.
 
-## 18/12/2026 — Version 2, étape 3 (v100, PR à venir)
+## 18/12/2026 — Version 2, étape 3 (v100, PR #24, publiée)
 - Forme du matin : « Aujourd'hui, je suis… » (entraînement, cours, compétition, repos, malade, blessé) et « Santé de la semaine » (OSTRC-H2, une fois par semaine).
 - Coach : colonne Santé et disponibilité dans la grille Équipe, bloc « Disponibilité du jour », santé des 8 dernières semaines dans la fiche.
 - Réglages › Seuils et groupes : seuils des couleurs et noms des groupes réglables. Règle « prive » à recoller (champ « seuils » ajouté).
