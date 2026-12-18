@@ -13,8 +13,8 @@
    ========================================================= */
 
 const ONGLETS_COACH = [
-  ["c-aujourdhui", "☀️ Aujourd'hui"], ["c-semaine", "📅 Semaine"], ["c-forme", "💪 Forme"], ["c-equipe", "👥 Équipe"],
-  ["c-classements", "🏆 Classements"], ["c-pelz", "🏌️ Pelz"], ["c-matchs", "⚔️ Matchs"], ["c-prepa", "🏋️ Prépa"],
+  ["c-aujourdhui", "👥 Équipe"], ["c-semaine", "📅 Semaine"], ["c-forme", "💪 Forme du groupe"], ["c-equipe", "📋 Tableau des exos"],
+  ["c-classements", "🏆 Classements"], ["c-pelz", "🏌️ Pelz"], ["c-matchs", "⚔️ Matchs"], ["c-prepa", "🏋️ Prépa du groupe"],
   ["c-joueur", "👤 Joueur"], ["c-distances", "🎯 Distances"], ["c-verifier", "⚠️ À vérifier"],
   ["c-calendrier", "🗓️ Calendrier"], ["c-gestion", "⚙️ Défis et rapports"],
 ];
@@ -23,12 +23,15 @@ const ONGLETS_COACH = [
 // sous-onglets en haut de la page de leur entrée. Chaque entrée répond à une question :
 // Aujourd'hui (qu'est-ce qui demande mon attention ?), Groupe (où en est le groupe ?),
 // Joueur (où en est ce joueur ?), Physique (forme, charge, prépa, mesures), Gestion.
+// Version 2, étape 2 (18/12/2026, maquette validée) : 3 entrées + Réglages. Équipe (le matin : qui
+// regarder ?), Joueurs (la liste puis la fiche en onglets), Groupe (où en est le groupe : exos, Pelz,
+// classements, forme et prépa du groupe), Réglages (vérifier, calendrier, défis, rapports, imports).
+// Les rubriques restent les mêmes : elles changent seulement de place (rien n'est supprimé).
 const SECTIONS_COACH = [
-  ["c-aujourdhui", "☀️ Aujourd'hui", ["c-aujourdhui"]],
-  ["s-groupe", "👥 Groupe", ["c-semaine", "c-equipe", "c-classements", "c-pelz", "c-matchs", "c-distances"]],
-  ["s-joueur", "👤 Joueur", ["c-joueur"]],
-  ["s-physique", "💪 Physique", ["c-forme", "c-prepa"]],
-  ["s-gestion", "⚙️ Gestion", ["c-verifier", "c-calendrier", "c-gestion"]],
+  ["c-aujourdhui", "👥 Équipe", ["c-aujourdhui"]],
+  ["s-joueur", "👤 Joueurs", ["c-joueur"]],
+  ["s-groupe", "📊 Groupe", ["c-semaine", "c-equipe", "c-classements", "c-pelz", "c-matchs", "c-distances", "c-forme", "c-prepa"]],
+  ["s-gestion", "⚙️ Réglages", ["c-verifier", "c-calendrier", "c-gestion"]],
 ];
 const sectionDe = (id) => SECTIONS_COACH.find(([, , vues]) => vues.includes(id)) || SECTIONS_COACH[0];
 const dernierSousOnglet = {};      // entrée → dernier sous-onglet ouvert (retrouvé en revenant)
@@ -95,6 +98,7 @@ function actionInterfaceCoach(a, bouton) {
   if (a === "coach-section") {
     const sec = SECTIONS_COACH.find(([id]) => id === bouton.dataset.section) || SECTIONS_COACH[0];
     ongletCoach = dernierSousOnglet[sec[0]] || sec[2][0];
+    if (sec[0] === "s-joueur") listeJoueursCoach = true;   // joueurs.js : l'entrée Joueurs ouvre la liste
     afficherVue(); window.scrollTo(0, 0); return true;
   }
   if (a === "coach-onglet") { ongletCoach = bouton.dataset.onglet; dernierSousOnglet[sectionDe(ongletCoach)[0]] = ongletCoach; afficherVue(); window.scrollTo(0, 0); return true; }
@@ -122,7 +126,7 @@ function actionInterfaceCoach(a, bouton) {
     afficherVue(); return true;
   }
   if (a === "coach-filtre-jour") { filtreJour = bouton.dataset.f; afficherVue(); return true; }
-  if (a === "coach-ouvrir-joueur") { joueurCoach = bouton.dataset.uid; ongletCoach = "c-joueur"; afficherVue(); window.scrollTo(0, 0); return true; }
+  if (a === "coach-ouvrir-joueur") { joueurCoach = bouton.dataset.uid; listeJoueursCoach = false; ongletCoach = "c-joueur"; afficherVue(); window.scrollTo(0, 0); return true; }
   return false;
 }
 
@@ -677,9 +681,10 @@ document.addEventListener("toggle", (e) => {
   const d = e.target;
   if (d && d.dataset && d.dataset.fiche) { if (d.open) ficheOuverte.add(d.dataset.fiche); else ficheOuverte.delete(d.dataset.fiche); }
 }, true);
-const sectionFiche = (id, titre, resume, contenu) => `<details class="fiche-section" data-fiche="${id}" ${ficheOuverte.has(id) ? "open" : ""}>
-  <summary><span class="fiche-titre">${titre}</span>${resume ? `<span class="fiche-resume">${resume}</span>` : ""}</summary>
-  <div class="fiche-contenu">${contenu}</div></details>`;
+// Version 2, étape 2 : la fiche est en onglets, chaque partie est affichée ouverte
+const sectionFiche = (id, titre, resume, contenu) => `<section class="fiche-panneau" data-fiche="${id}">
+  <h3 class="fiche-panneau-titre"><span class="fiche-titre">${titre}</span>${resume ? `<span class="fiche-resume">${resume}</span>` : ""}</h3>
+  <div class="fiche-contenu">${contenu}</div></section>`;
 const SECTION_A_VENIR = (titre, texte) => `<div class="fiche-section fiche-bientot"><div class="fiche-bientot-tete"><span class="fiche-titre">${titre}</span><span class="statut statut-attente">À construire</span></div><p class="petit">${texte}</p></div>`;
 
 function matchsDuJoueur(j) {

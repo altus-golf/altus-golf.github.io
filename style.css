@@ -1602,3 +1602,33 @@ body.rapport-ouvert { overflow: hidden; }
 }
 .ajout-joueur-champs select, .choix-groupe select { min-height: 46px; padding: 0 10px; border: 1px solid var(--bord); border-radius: 10px; background: var(--champ); color: var(--texte); font: inherit; }
 .ajout-joueur-champs label > span { display: block; margin-bottom: 4px; }
+
+/* ---------- Version 2, étape 2 (18/12/2026) : page Joueurs, fiche en onglets ---------- */
+.liste-joueurs { min-width: 560px; }
+.liste-joueurs th, .liste-joueurs td { vertical-align: middle; }
+.liste-joueurs tbody th { background: none; }
+.fiche-nav { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+.fiche-voisins { display: flex; gap: 6px; }
+.fiche-voisins .bouton { min-height: 40px; padding: 0 12px; }
+.onglets-fiche { margin: 6px 0 14px; padding-bottom: 10px; border-bottom: 1px solid var(--bord); }
+.fiche-panneau { background: var(--carte); border: 1px solid var(--bord); border-radius: 16px; padding: 16px; margin-bottom: 14px; }
+.fiche-panneau-titre { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin: 0 0 10px; font-size: 1.1rem; }
+.fiche-panneau-titre .fiche-resume { font-family: Barlow, system-ui, sans-serif; font-weight: 500; font-size: 0.85rem; color: var(--texte-doux); }
+.fiche-panneau > .fiche-contenu > .bloc { border: 0; padding: 0; background: none; box-shadow: none; margin: 0 0 14px; }
+@media (max-width: 700px) {
+  .liste-joueurs { min-width: 0; }
+  .liste-joueurs thead { display: none; }
+  .liste-joueurs, .liste-joueurs tbody { display: block; }
+  .liste-joueurs tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; padding: 12px 2px; border-bottom: 1px solid var(--bord); }
+  .liste-joueurs tbody th { grid-column: 1 / -1; padding: 0; border: 0; }
+  .liste-joueurs td { padding: 0; border: 0; }
+  .liste-joueurs td::before { content: attr(data-label); display: block; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--texte-doux); margin-bottom: 2px; }
+  .onglets-fiche { flex-wrap: nowrap; overflow-x: auto; }
+  .onglets-fiche .filtre { flex: none; }
+}
+@media (min-width: 1100px) {
+  body[data-vue="c-joueur"] #contenu > .liste-joueurs-page { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+  body[data-vue="c-joueur"] #contenu > .fiche-joueur { grid-column: 1 / -1; min-width: 0; }
+}
+nav.onglets-fiche, nav.filtres { max-width: none; margin-left: 0; margin-right: 0; }
+@media (max-width: 700px) { .liste-joueurs tr { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
