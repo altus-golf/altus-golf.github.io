@@ -258,7 +258,7 @@
 - Coach : colonne Santé et disponibilité dans la grille Équipe, bloc « Disponibilité du jour », santé des 8 dernières semaines dans la fiche.
 - Réglages › Seuils et groupes : seuils des couleurs et noms des groupes réglables. Règle « prive » à recoller (champ « seuils » ajouté).
 
-## 18/12/2026 — Version 2, étape 4 (v101, branche `etape4`, PAS encore publiée)
+## 18/12/2026 — Version 2, étape 4 (v101, PR #25, publiée)
 - Joueur : 📅 « Quand as-tu fait cet exo ? » sur chaque exo (aujourd'hui, hier ou un autre jour, au plus 14 jours en arrière) pour les scores recopiés depuis la fiche papier ; le Pelz va dans la bonne semaine.
 - Joueur › 📈 Moi : ma régularité (série de jours de suite, record, 28 derniers jours), ma forme et ma charge sur 4 semaines, balles notées. Sans couleur d'alerte.
 - Coach › fiche › Charge et forme : monotonie et contrainte de la semaine (Foster, 1998), RPE moyen, balles de la semaine (facultatif), comparées à la norme du joueur ; tableau des 8 dernières semaines.
