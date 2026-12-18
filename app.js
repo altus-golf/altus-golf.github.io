@@ -823,6 +823,7 @@ function vueMoi() {
   const hist = {};
   for (const [id, liste] of Object.entries(lireScores())) if (Array.isArray(liste) && liste.length) hist[id] = liste.map((s) => [s.d, s.v]);
   return `<p class="semaine-info">${exosDeLaSemaine()} exo${exosDeLaSemaine() > 1 ? "s" : ""} joué${exosDeLaSemaine() > 1 ? "s" : ""} cette semaine</p>
+    ${blocMonCarnet()}
     ${blocRecords(hist, "⭐ Mes records")}
     ${blocLaddersListe(mesLadders(), "🪜 Mes Ladders")}
     ${blocDetailExos()}`;   // exos-altus.js
@@ -848,6 +849,8 @@ function vueCoach() {
     return `<section class="bloc pr-bloc"><h2 class="bloc-titre">🧑‍🏫 Espace coachs</h2>
       <p>Réservé aux coachs d'Altus.</p>${texte}</section>`;
   }
+  // Version 2 (18/12/2026) : ce téléphone est celui d'un coach → les prochaines fois, l'appli s'ouvre sur l'espace coachs
+  if (!lireStockage("ouvrirCoach", false)) ecrireStockage("ouvrirCoach", true);
   // Interface coach (21/11/2026) : un onglet à la fois (coach.js), avec le même visuel que les joueurs
   let html = messageCoach ? `<p class="${messageCoach.startsWith("✅") ? "petit" : "erreur"}">${echapper(messageCoach)}</p>` : "";
   if (!groupeDonnees) return html + `<p class="petit">${erreurGroupe ? "Pas de connexion." : "Chargement…"}</p>`;
@@ -977,16 +980,18 @@ function vueCoachJoueur() {
   // --- Joueurs (sans les historiques importés déjà repris par un joueur) ---
   const reprisIds = new Set(groupeDonnees.bilans.map((b) => b.repris).filter(Boolean));
   const joueurs = groupeDonnees.bilans.filter((b) => !reprisIds.has(b.uid)).sort((a, b) => a.prenom.localeCompare(b.prenom, "fr"));
-  if (!joueurs.length) return html + `<p class="petit">Aucun joueur n'a encore rejoint le groupe.</p>`;
+  if (!joueurs.length) return html + blocAjouterJoueur() + `<p class="petit">Aucun joueur n'a encore rejoint le groupe.</p>`;
   if (!joueurs.some((j) => j.uid === joueurCoach)) joueurCoach = joueurs[0].uid;
   const j = joueurs.find((x) => x.uid === joueurCoach);
   const c = groupeDonnees.consignes[j.uid] || normaliserConsignes(null);
   const nSemaine = j.semaine.lundi === lundi ? j.semaine.n : 0;
   // Même prénom pour deux joueurs (ex. deux « Tom ») : numéro pour les distinguer, en attendant de les renommer
   const numero = (x) => { const memes = joueurs.filter((y) => slugPrenom(y.prenom) === slugPrenom(x.prenom)); return memes.length > 1 ? ` ${memes.indexOf(x) + 1}` : ""; };
-  html += `<div class="filtres">${joueurs.map((x) => `<button type="button" class="filtre ${x.uid === j.uid ? "actif" : ""}" data-a="coach-joueur" data-uid="${echapper(x.uid)}">${echapper(x.prenom)}${numero(x) ? `<sup>${numero(x)}</sup>` : ""}${x.source === "classeur" ? " 📄" : ""}</button>`).join("")}</div>
-    <h2 class="fiche-nom">${echapper(j.prenom)}${j.source === "classeur" ? " 📄" : ""}</h2>
+  html += `<div class="filtres">${joueurs.map((x) => `<button type="button" class="filtre ${x.uid === j.uid ? "actif" : ""}" data-a="coach-joueur" data-uid="${echapper(x.uid)}">${echapper(x.prenom)}${numero(x) ? `<sup>${numero(x)}</sup>` : ""}${marqueJoueur(x)}</button>`).join("")}</div>
+    ${blocAjouterJoueur()}
+    <div class="fiche-entete"><h2 class="fiche-nom">${echapper(j.prenom)}${marqueJoueur(j)}</h2>${choixGroupeJoueur(j)}</div>
     ${vueEnsembleJoueur(j)}
+    ${sectionCarnetJoueur(j)}
     ${sectionFiche("jeu", "⛳ Petit jeu, putting et Test Center", `${Object.values(j.exos).reduce((t, e) => t + e.n, 0)} scores cette année`, blocTableauJoueur(j) + blocDistances(j) + blocRecords(j.hist, `📈 Progrès de ${echapper(j.prenom)}`, { coach: true }))}
     ${sectionLaddersJoueur(j)}
     ${sectionDetailTCJoueur(j)}
@@ -1131,6 +1136,26 @@ function afficherVue() {
     const barre = rubrique.parentElement, r = rubrique.getBoundingClientRect(), rb = barre.getBoundingClientRect();
     barre.scrollLeft += r.left - rb.left - (barre.clientWidth - r.width) / 2;
   }
+}
+
+// Version 2 (18/12/2026) : un coach arrive directement sur l'espace coachs (une seule fois par visite).
+// Coach = ce téléphone a déjà ouvert l'espace coachs, ou le prénom choisi est celui d'un coach ; la
+// vérification habituelle (verifierCoach) décide : si ce n'est pas un coach, retour à la Séance.
+let ouvertureCoachFaite = false;
+function ouvrirCoachAuDemarrage() {
+  if (ouvertureCoachFaite || vue !== "seance") return;
+  const m = moi();
+  if (!m) return;
+  ouvertureCoachFaite = true;
+  const coachProbable = lireStockage("ouvrirCoach", false) === true || PRENOMS_COACHS.includes(m.prenom);
+  if (!coachProbable) return;
+  if (modeDemo()) { if (coachConnecte()) changerVue("coach"); return; }
+  if (!utilisateurGoogle()) { ouvertureCoachFaite = false; return; }
+  if (estCoachConfirme === true) { changerVue("coach"); return; }
+  verifierCoach().then(() => {
+    if (estCoachConfirme === true) changerVue("coach");
+    else ecrireStockage("ouvrirCoach", false);
+  });
 }
 
 function changerVue(nouvelle) {
@@ -1351,6 +1376,7 @@ document.addEventListener("DOMContentLoaded", () => {
   afficherVue();
   // Firebase retrouve la connexion Google : on affiche la bonne page à chaque changement
   suivreConnexion(() => {
+    ouvrirCoachAuDemarrage();   // version 2 : un compte coach arrive directement sur son espace
     afficherVue();
     if (vue === "coach" && estCoachConfirme === null && utilisateurGoogle() && !modeDemo()) changerVue("coach");
     sauvegardeVerifiee = false;   // autre compte possible : on revérifie ce qui est en ligne
@@ -1363,6 +1389,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const a = bouton.dataset.a;
     if (a === "vue") changerVue(bouton.dataset.vue);
     if (a === "ouvrir-coach") changerVue("coach");
+    if (a === "carnet-periode") { periodeCarnet = bouton.dataset.p; afficherVue(); return; }   // coach.js : 📅 jour par jour
     if (a === "classement-complet") {   // dérouler / réduire un classement (joueurs et coachs)
       const cle = bouton.dataset.cle;
       if (classementsOuverts.has(cle)) classementsOuverts.delete(cle); else classementsOuverts.add(cle);

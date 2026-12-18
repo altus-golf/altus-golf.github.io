@@ -41,7 +41,7 @@ let jourCoach = null;              // jour par jour : jour choisi (AAAA-MM-JJ), 
 let filtreJour = "tout";           // jour par jour : compartiment affiché
 
 /* --- Outils --- */
-const nomCoach = (j) => j.prenom + (j.source === "classeur" ? " 📄" : "");
+const nomCoach = (j) => j.prenom + marqueJoueur(j);   // joueurs.js
 const moyenneListe = (l) => (l.length ? l.reduce((t, [, v]) => t + v, 0) / l.length : null);
 const texte1 = (v) => (v === null || v === undefined ? "—" : virguleA(arrondi1(v)));   // app.js / classeur.js
 function lundiAffiche() { return dateEnTexte(ajouterJours(texteEnDate(lundiDe()), -7 * decalageSemaine)); }
@@ -590,7 +590,8 @@ function vueCoachAujourdhui() {
   const auj = dateEnTexte(new Date());
   const hier = dateEnTexte(ajouterJours(new Date(), -1));
   const lundi = lundiDe();
-  const joueurs = joueursForme();   // forme.js : sans les coachs
+  const joueursTous = joueursForme();   // forme.js : sans les coachs
+  const joueurs = joueursTous.filter(dansLeFiltre);   // joueurs.js : filtre par groupe (coach seulement)
   const donnees = donneesCoach().filter((x) => joueurs.some((j) => j.uid === x.j.uid));
   const ancienFiltre = filtreJour; filtreJour = "tout";             // travailDuJour suit le filtre du jour par jour
   const lignes = donnees.map((x) => {
@@ -622,25 +623,24 @@ function vueCoachAujourdhui() {
     t.forme && t.forme.golfMin ? `golf ${texteDuree(t.forme.golfMin)}` : "", t.matchs.length ? "match" : ""].filter(Boolean).join(" · ");
   const prochain = evenements[0];
   return `<p class="bloc-info date-du-jour">${echapper(dateLongueCoach(auj))}</p>
-    <div class="kpis">
-      ${kpi("Forme remplie", formesOk ? `${lignes.length - sansForme.length} / ${lignes.length}` : "…", "questionnaires du matin")}
+    <div class="kpis kpis-6">
+      ${kpi("Forme remplie", formesOk ? `${lignes.length - sansForme.length} / ${lignes.length}` : "…", formesOk && sansForme.length ? `manquent : ${sansForme.slice(0, 3).map((l) => echapper(l.x.j.prenom)).join(", ")}${sansForme.length > 3 ? "…" : ""}` : "questionnaires du matin")}
       ${kpi("À surveiller", formesOk ? aSurveiller.length : "…", formesOk ? `${aSurveiller.filter((l) => l.signaux.some((s) => s.code === "rouge")).length} avec du rouge` : "chargement")}
+      ${formesOk ? (() => {
+        const balles = lignes.map((l) => ballesSemaine(l.f.reponses)).filter((v) => v !== null);
+        const ecarts = lignes.map((l) => chargeVsNorme(l.f.reponses).ecart).filter((v) => v !== null).sort((a, b) => a - b);
+        const med = ecarts.length ? ecarts[Math.floor(ecarts.length / 2)] : null;
+        return kpi("Balles de l'équipe, 7 j", balles.length ? balles.reduce((t, v) => t + v, 0).toLocaleString("fr-FR") : "—", `${balles.length} joueur${balles.length > 1 ? "s" : ""} renseigné${balles.length > 1 ? "s" : ""}`)
+          + kpi("Charge de l'équipe, 7 j", med === null ? "—" : `${med > 0 ? "▲ +" : med < 0 ? "▼ " : "● "}${med} %`, "médiane des joueurs, chacun / sa norme");
+      })() : ""}
       ${kpi("Actifs hier", `${actifsHier.length} / ${lignes.length}`, "exos, prépa ou golf noté")}
       ${kpi("Prochain événement", prochain ? echapper(bientot(prochain) || dateLisible(prochain.debut)) : "—", prochain ? echapper(prochain.titre) : `rien sur ${JOURS_A_VENIR_COACH} jours`)}
     </div>
-    <section class="bloc pr-bloc">
-      <h2 class="bloc-titre">👀 À surveiller aujourd'hui</h2>
-      ${!formesCoach ? `<p class="petit">Chargement des réponses…</p>` : !formesOk ? `<p class="petit">Réponses de la Forme illisibles (règles Firestore « forme » ?).</p>`
-        : aSurveiller.length ? `<ul class="liste-surveiller">${aSurveiller.map((l) => `<li>
-          <span class="surveiller-nom">${nomJ(l.x.j)}</span>
-          <span class="surveiller-signaux">${l.signaux.map((s) => `<span class="statut statut-forme-${s.code}">${s.code === "rouge" ? "Rouge" : "Orange"}</span> ${s.texte}`).join("<br>")}</span>
-        </li>`).join("")}</ul>` : `<p class="petit">✅ Personne au-dessus de ses repères habituels ce matin.</p>`}
-      <p class="petit">Mêmes repères que 💪 Forme, comparés à la norme de CHAQUE joueur (Hooper, sommeil des 7 derniers jours, balles d'hier). Plusieurs signaux chez le même joueur sont seulement mis côte à côte : à toi de juger. * = ligne de base en construction.</p>
+    <section class="bloc pr-bloc bloc-grille-equipe">
+      <h2 class="bloc-titre">👥 L'équipe ce matin</h2>
+      ${filtreGroupesEquipe(joueursTous)}
+      ${!formesCoach ? `<p class="petit">Chargement des réponses…</p>` : !formesOk ? `<p class="petit">Réponses de la Forme illisibles (règles Firestore « forme » ?).</p>` : grilleEquipe(lignes)}
     </section>
-    ${formesOk && sansForme.length ? `<section class="bloc pr-bloc">
-      <h2 class="bloc-titre">⏳ Forme pas encore remplie <small>(${sansForme.length})</small></h2>
-      <p class="liste-noms">${sansForme.map((l) => `${nomJ(l.x.j)} <small>${l.f.reponses.length ? `(dernière : ${echapper(dateLisible(l.f.reponses[l.f.reponses.length - 1].d))})` : "(jamais)"}</small>`).join(" · ")}</p>
-    </section>` : ""}
     ${commentaires.length ? `<section class="bloc pr-bloc bloc-commentaires"><h2 class="bloc-titre">💬 Commentaires du matin</h2>
       <ul class="liste-commentaires">${commentaires.map((l) => `<li><strong>${echapper(l.x.j.prenom)}</strong><span>${echapper(l.r.com)}</span></li>`).join("")}</ul></section>` : ""}
     <section class="bloc pr-bloc">
@@ -786,4 +786,218 @@ function sectionAVenirJoueur(j) {
   const l = evenementsEntre(auj, dateEnTexte(ajouterJours(new Date(), 60))).filter((e) => concerne(e, j.prenom));
   return sectionFiche("avenir", "🗓️ À venir (60 jours)", l.length ? `${l.length} événement${l.length > 1 ? "s" : ""}` : "rien de prévu",
     l.length ? listeParMois(l, false) : `<p class="petit">Rien au calendrier pour ${echapper(j.prenom)}.</p>`);
+}
+
+/* ---------- 📅 Carnet jour par jour d'un joueur (18/12/2026, demande du coach) ----------
+   Ce que le joueur a fait chaque jour : exos et scores, Ladder, prépa, golf déclaré dans la
+   Forme du lendemain, matchs, ressentis de technique. Même rendu côté coach (fiche du joueur,
+   avec TOUS ses scores lus dans sa sauvegarde) et côté joueur (📈 Moi, ses données du téléphone).
+   Les jours sans rien de noté sont montrés en gris : on voit la régularité. Aucun calcul nouveau. */
+const PERIODES_CARNET = [["7", "7 jours"], ["30", "30 jours"], ["saison", "Saison"]];
+let periodeCarnet = "30";
+function joursCarnet() {
+  const auj = dateEnTexte(new Date());
+  const debut = periodeCarnet === "saison" ? DEBUT_SAISON : dateEnTexte(ajouterJours(new Date(), -(Number(periodeCarnet) - 1)));
+  const jours = [];
+  for (let d = auj; d >= debut; d = dateEnTexte(ajouterJours(texteEnDate(d), -1))) jours.push(d);
+  return jours;   // du plus récent au plus ancien
+}
+// Une journée : { exos: [{it, v, cat}], ladders, prepa, forme (réponse du lendemain), ressentis, matchs }
+const journeeActive = (t) => t.exos.length > 0 || t.ladders.length > 0 || t.prepa.length > 0 || t.ressentis.length > 0 || t.matchs.length > 0
+  || !!(t.forme && (t.forme.golfMin || t.forme.prepaMin));
+function lignesJournee(t, joueur) {
+  const rpe = (v) => v === null || v === undefined ? "" : joueur ? ` · RPE ${v}` : ` ${pastilleRpe(v)}`;   // le joueur ne voit pas de couleur
+  const l = [];
+  COMPARTIMENTS_EXOS.forEach((c) => {
+    const e = t.exos.filter((x) => x.cat === c);
+    if (e.length) l.push(`<p class="jour-ligne"><span class="jour-cat">${echapper(c)}</span> ${e.map((x) => `${echapper(titreCourtExo(x.it))} <strong>${echapper(texteScore(x.it.id, x.v))}</strong>`).join(" · ")}</p>`);
+  });
+  if (t.ladders.length) l.push(`<p class="jour-ligne"><span class="jour-cat">Ladder</span> ${t.ladders.map((x) => `${x.de} → ${x.a} m <strong>${x.balles} balles</strong>`).join(" · ")}</p>`);
+  t.prepa.forEach((s) => {
+    const p = planDe(s.cle);   // prepa.js
+    l.push(`<p class="jour-ligne"><span class="jour-cat">Prépa</span> ${p ? `Sem. ${p.sem} · séance ${p.seance}` : "Séance libre"}${rpe(s.rpe)}${s.duree ? ` · ${s.duree} min` : ""}</p>`);
+  });
+  if (!t.prepa.length && t.forme && t.forme.prepaMin) l.push(`<p class="jour-ligne"><span class="jour-cat">Prépa</span> ${t.forme.prepaMin} min${rpe(t.forme.prepaRpe)}</p>`);
+  if (t.forme && t.forme.golfMin) l.push(`<p class="jour-ligne"><span class="jour-cat">Golf</span> ${texteDuree(t.forme.golfMin)}${rpe(t.forme.golfRpe)}${t.forme.balles !== null && t.forme.balles !== undefined ? ` · ${t.forme.balles} balles` : ""}</p>`);
+  t.matchs.forEach((m) => l.push(`<p class="jour-ligne"><span class="jour-cat">Match</span> ${echapper(texteMatchRapport(m).replace(/^[^·]*·\s*/, ""))}</p>`));   // rapports.js (sans la date, déjà à gauche)
+  t.ressentis.forEach((r) => l.push(`<p class="jour-ligne"><span class="jour-cat">Technique</span> ${echapper(((TECHNIQUES.find(([id]) => id === r.id) || [])[1]) || r.id)} : « ${echapper(r.texte)} »</p>`));
+  return l.join("");
+}
+// Le carnet complet : période, chiffres clés, bande de régularité, puis les jours (par semaine)
+function blocCarnet(journee, { joueur = false } = {}) {
+  const jours = joursCarnet();
+  const liste = jours.map((d) => ({ d, t: journee(d) }));
+  const actifs = liste.filter((x) => journeeActive(x.t));
+  const nbExos = liste.reduce((n, x) => n + x.t.exos.length + x.t.ladders.length, 0);
+  const nbPrepa = liste.filter((x) => x.t.prepa.length || (x.t.forme && x.t.forme.prepaMin)).length;
+  const golfMin = liste.reduce((n, x) => n + ((x.t.forme && x.t.forme.golfMin) || 0), 0);
+  const kpi = (titre, valeur, detail) => `<div class="kpi"><span>${titre}</span><strong>${valeur}</strong><small>${detail}</small></div>`;
+  const niveau = (t) => Math.min(1, (t.exos.length + t.ladders.length) / 6 + (t.prepa.length || (t.forme && t.forme.prepaMin) ? 0.15 : 0) + (t.forme && t.forme.golfMin ? 0.2 : 0));
+  const bande = [...liste].reverse().map((x) => `<span class="carnet-case${journeeActive(x.t) ? "" : " vide"}" style="${journeeActive(x.t) ? `background: color-mix(in srgb, var(--accent) ${Math.round(30 + 70 * niveau(x.t))}%, var(--carte))` : ""}" title="${echapper(dateLisible(x.d))}"></span>`).join("");
+  // Regroupement par semaine (lundi → dimanche)
+  const semaines = [];
+  liste.forEach((x) => {
+    const l = lundiDe(texteEnDate(x.d));
+    if (!semaines.length || semaines[semaines.length - 1].lundi !== l) semaines.push({ lundi: l, jours: [] });
+    semaines[semaines.length - 1].jours.push(x);
+  });
+  // Les jours vides qui se suivent tiennent sur une seule ligne
+  const paquets = (l) => l.reduce((acc, x) => {
+    const actif = journeeActive(x.t), dernier = acc[acc.length - 1];
+    if (!actif && dernier && !dernier.actif) dernier.jours.push(x); else acc.push({ actif, jours: [x] });
+    return acc;
+  }, []);
+  const jourCourt = (d) => { const t = texteEnDate(d).toLocaleDateString("fr-FR", { weekday: "short", day: "numeric" }); return t.charAt(0).toUpperCase() + t.slice(1); };
+  return `<div class="filtres" role="group" aria-label="Période">${PERIODES_CARNET.map(([p, n]) => `<button type="button" class="filtre ${periodeCarnet === p ? "actif" : ""}" data-a="carnet-periode" data-p="${p}" aria-pressed="${periodeCarnet === p}">${n}</button>`).join("")}</div>
+    <div class="kpis kpis-carnet">
+      ${kpi("Jours actifs", `${actifs.length} <small>/ ${jours.length}</small>`, "au moins une chose notée")}
+      ${kpi("Exos joués", nbExos, `${actifs.length ? (nbExos / Math.max(1, jours.length / 7)).toFixed(0) : 0} par semaine en moyenne`)}
+      ${kpi("Prépa", nbPrepa, "jours avec une séance")}
+      ${kpi("Golf déclaré", golfMin ? texteDuree(golfMin) : "—", "dans la Forme du matin")}
+    </div>
+    <div class="carnet-bande" aria-label="Régularité : une case par jour, la plus foncée = la journée la plus remplie">${bande}</div>
+    ${semaines.map((s) => {
+      const act = s.jours.filter((x) => journeeActive(x.t));
+      const ex = s.jours.reduce((n, x) => n + x.t.exos.length + x.t.ladders.length, 0);
+      return `<h3 class="carnet-semaine">Semaine du ${echapper(dateLisible(s.lundi))} <small>${act.length} jour${act.length > 1 ? "s" : ""} actif${act.length > 1 ? "s" : ""} · ${ex} exo${ex > 1 ? "s" : ""}</small></h3>
+        ${paquets(s.jours).map((p) => p.actif
+          ? `<div class="jour-joueur carnet-jour"><div class="jour-prenom"><strong>${echapper(jourCourt(p.jours[0].d))}</strong></div><div>${lignesJournee(p.jours[0].t, joueur)}</div></div>`
+          : `<div class="carnet-jour vide"><span>${echapper(jourCourt(p.jours[0].d))}${p.jours.length > 1 ? ` → ${echapper(jourCourt(p.jours[p.jours.length - 1].d))}` : ""}</span><span>Rien de noté${p.jours.length > 1 ? ` (${p.jours.length} jours)` : ""}</span></div>`).join("")}`;
+    }).join("")}
+    <p class="petit">Le golf et les balles viennent de la Forme du lendemain matin.${joueur ? "" : " Les scores viennent de sa sauvegarde complète (tous ses scores)."}</p>`;
+}
+// Côté coach : section de la fiche du joueur
+function sectionCarnetJoueur(j) {
+  const sv = j.source === "classeur" ? null : sauvegardeFicheCoach(j);   // app.js : undefined = en cours, null = illisible
+  const complet = sv && Object.values(sv.scores || {}).some((l) => l.length);   // pas encore de sauvegarde : son bilan
+  const x = scoresDuRapport([j], complet ? { [j.uid]: sv } : {})[0];    // classeur.js : sans sauvegarde = 30 derniers par exo
+  const ladders = (sv && sv.ladders) || [];
+  const ancien = filtreJour; filtreJour = "tout";                       // travailDuJour suit le filtre du jour par jour
+  const cache = {};
+  const journee = (d) => cache[d] || (cache[d] = { ...travailDuJour(x, d), ladders: ladders.filter((l) => l.d === d) });
+  const auj = dateEnTexte(new Date());
+  const semaine = [...Array(7)].map((_, i) => dateEnTexte(ajouterJours(new Date(), -i))).filter((d) => journeeActive(journee(d))).length;
+  const contenu = (sv === undefined ? `<p class="petit">Lecture de tous ses scores… (en attendant : ses 30 derniers par exo)</p>` : !complet && j.source !== "classeur" ? `<p class="petit">${sv === null ? "Sa sauvegarde est illisible" : "Pas encore de sauvegarde complète"} : seuls ses 30 derniers scores par exo sont montrés.</p>` : "")
+    + blocCarnet(journee);
+  filtreJour = ancien;
+  return sectionFiche("carnet", "📅 Jour par jour", `${semaine} jour${semaine > 1 ? "s" : ""} actif${semaine > 1 ? "s" : ""} sur les 7 derniers`, contenu);
+}
+// Côté joueur : 📈 Moi › Mon carnet (ses données du téléphone)
+function blocMonCarnet() {
+  const m = moi();
+  const scores = lireScores();
+  const prepa = maPrepaLocale().seances;   // prepa.js
+  const forme = maFormeLocale().reponses;  // forme.js
+  const ladders = mesLadders();            // exos-altus.js
+  const ressentis = mesConsignes().ressentis;
+  const journee = (d) => {
+    const exos = [];
+    ITEMS_ALTUS.forEach((it) => {
+      if (it.id === "pelz-total") return;
+      (scores[it.id] || []).forEach((s) => { if (s.d === d) exos.push({ it, v: s.v, cat: categorieRapport(it.id) }); });
+    });
+    return { exos, ladders: ladders.filter((l) => l.d === d), prepa: prepa.filter((s) => s.d === d), forme: forme.find((r) => r.d === lendemain(d)) || null,
+      ressentis: ressentis.filter((r) => r.d === d),
+      matchs: ((groupeDonnees && groupeDonnees.matchs) || []).filter((x) => x.date === d && [x.j1, x.j2].some((p) => slugPrenom(p) === slugPrenom(m.prenom))) };
+  };
+  return `<details class="pr-categorie carnet-moi" ${ficheOuverte.has("mon-carnet") ? "open" : ""} data-fiche="mon-carnet"><summary>📅 Mon carnet jour par jour</summary>${blocCarnet(journee, { joueur: true })}</details>`;
+}
+
+/* ---------- ☀️ Aujourd'hui : grille Équipe (18/12/2026, version 2, étape 1) ----------
+   Une ligne par joueur, triée « à regarder d'abord » : forme du matin, sommeil 7 j, RPE et charge
+   comparés à SA norme, balles, exos, prépa, remplissage 28 j, dernière saisie. Mêmes calculs que
+   💪 Forme (forme.js) ; rien de nouveau n'est enregistré. Seuils en haut (à rendre réglables plus tard). */
+const SEUIL_RPE_ECART = 1.5;        // RPE moyen des 7 derniers jours : + 1,5 point au-dessus de sa moyenne = orange
+const SEUIL_HAUSSE_CHARGE = 25;     // charge par jour (7 j) : + 25 % par rapport à ses 4 semaines d'avant = « Hausse » (information)
+const NOMS_HOOPER = { sommeil: "Sommeil", fatigue: "Fatigue", stress: "Stress", courbatures: "Courbatures" };
+
+// RPE moyen (golf et prépa) sur 7 jours, comparé aux 28 jours d'avant (au moins 3 valeurs de chaque côté)
+function ecartRpe(reponses) {
+  const j7 = dateEnTexte(ajouterJours(new Date(), -7)), j35 = dateEnTexte(ajouterJours(new Date(), -35));
+  const valeurs = (l) => l.flatMap((r) => [r.golfMin ? r.golfRpe : null, r.prepaMin ? r.prepaRpe : null]).filter((v) => v !== null);
+  const recents = valeurs(reponses.filter((r) => r.d > j7)), avant = valeurs(reponses.filter((r) => r.d <= j7 && r.d > j35));
+  if (recents.length < 3 || avant.length < 3) return null;
+  const moy = (l) => l.reduce((t, v) => t + v, 0) / l.length;
+  const m7 = moy(recents), base = moy(avant), ecart = m7 - base;
+  const code = m7 >= SEUILS_RPE.rouge ? "rouge" : ecart >= SEUIL_RPE_ECART ? "orange" : "vert";
+  return { m7, base, ecart, code };
+}
+// Charge par jour des 7 derniers jours comparée à ses 4 semaines d'avant (jours renseignés seulement)
+function chargeVsNorme(reponses) {
+  const jours = joursCharge(reponses, dateEnTexte(ajouterJours(new Date(), -35)));   // forme.js
+  const fin = jours.length - 1;
+  const m7 = moyenneCharge(jours, fin, 7, 3);
+  const avant = jours.slice(0, Math.max(0, jours.length - 7)).filter((x) => x.rep);
+  const base = avant.length >= 10 ? avant.reduce((t, x) => t + x.golf + x.prepa, 0) / avant.length : null;
+  const ecart = m7 !== null && base ? Math.round(((m7 - base) / base) * 100) : null;
+  return { jours: jours.slice(-7), m7, base, ecart };
+}
+function miniCharge(c) {
+  const max = Math.max(1, c.base || 0, ...c.jours.map((x) => x.golf + x.prepa));
+  const barres = c.jours.map((x, i) => {
+    const v = x.golf + x.prepa, h = x.rep ? Math.max(2, Math.round(24 * v / max)) : 2;
+    return `<rect x="${i * 9}" y="${26 - h}" width="7" height="${h}" rx="2" class="${x.rep ? "mc-barre" : "mc-vide"}"><title>${x.rep ? `${nombreUA(v)} UA` : "pas de réponse"}</title></rect>`;
+  }).join("");
+  const y = c.base ? 26 - Math.round(24 * c.base / max) : null;
+  return `<svg class="mini-charge" width="64" height="28" viewBox="0 0 64 28" aria-hidden="true">${barres}${y !== null ? `<line x1="0" x2="63" y1="${y}" y2="${y}" class="mc-norme"/>` : ""}</svg>`;
+}
+function remplissage28(reponses) {
+  const depuis = dateEnTexte(ajouterJours(new Date(), -28));
+  return Math.round((reponses.filter((r) => r.d > depuis).length / 28) * 100);
+}
+// Dernier jour où le joueur a noté quelque chose (forme, score, prépa)
+function derniereSaisie(x, reponses) {
+  const dates = [reponses.length ? reponses[reponses.length - 1].d : ""];
+  Object.values(x.scores).forEach((l) => { if (l.length) dates.push(l.reduce((m, [d]) => (d > m ? d : m), "")); });
+  const p = prepasCoach && !prepasCoach.erreur ? (prepasCoach[x.j.uid] || { seances: [] }).seances : [];
+  p.forEach((s) => dates.push(s.d));
+  const d = dates.filter(Boolean).sort().pop();
+  if (!d) return { texte: "jamais", vieux: true };
+  const n = Math.round((texteEnDate(dateEnTexte(new Date())) - texteEnDate(d)) / 86400000);
+  return { texte: n <= 0 ? "aujourd'hui" : n === 1 ? "hier" : `il y a ${n} jours`, vieux: n >= 3 };
+}
+const pastilleStatut = (code, mot) => `<span class="statut ${code === "gris" ? "statut-attente" : `statut-forme-${code}`}">${mot}</span>`;
+const jauge = (n, total) => `<span class="jauge"><strong>${n} / ${total}</strong><i style="--p:${Math.min(100, Math.round((100 * n) / total))}%"></i></span>`;
+
+function grilleEquipe(lignes) {
+  const lundi = lundiDe();
+  const rangs = lignes.map((l) => {
+    const rep = l.f.reponses;
+    const st = l.r ? statutForme(rep, l.r) : null;
+    const ss = statutSommeil(rep);
+    const rpe = ecartRpe(rep);
+    const ch = chargeVsNorme(rep);
+    const prepa = prepasCoach && !prepasCoach.erreur ? (prepasCoach[l.x.j.uid] || { seances: [] }).seances.filter((s) => s.d >= lundi).length : null;
+    const der = derniereSaisie(l.x, rep);
+    const rem = remplissage28(rep);
+    const poids = (st ? { rouge: 30, orange: 10, vert: 0 }[st.code] : 5) + ({ rouge: 3, orange: 1 }[ss.code] || 0)
+      + (rpe ? { rouge: 3, orange: 1 }[rpe.code] || 0 : 0) + (ch.ecart !== null && ch.ecart >= SEUIL_HAUSSE_CHARGE ? 1 : 0);
+    return { l, st, ss, rpe, ch, prepa, der, rem, poids };
+  }).sort((a, b) => b.poids - a.poids || a.l.x.j.prenom.localeCompare(b.l.x.j.prenom, "fr"));
+  const cellForme = (g) => {
+    if (!g.l.r) return pastilleStatut("gris", "Pas répondu");
+    const r = g.l.r;
+    const haute = CHAMPS_HOOPER.map(([c]) => c).filter((c) => r[c] >= 5).sort((a, b) => r[b] - r[a])[0];
+    return `${pastilleStatut(g.st.code, g.st.texte + (g.st.calibrage ? "*" : ""))}<small>Hooper ${indiceHooper(r)}${g.st.moy !== null ? ` · habituel ${texte1(g.st.moy)}` : ""}</small>${haute ? `<small><strong>${NOMS_HOOPER[haute]} ${r[haute]}</strong></small>` : ""}`;
+  };
+  const cellSommeil = (ss) => ss.code === "gris" ? `${pastilleStatut("gris", "Pas assez")}<small>${ss.n} réponse${ss.n > 1 ? "s" : ""}</small>`
+    : `${pastilleStatut(ss.code, ss.texte)}<small>${texte1(ss.moy)} h · ${ss.nuits} nuit${ss.nuits > 1 ? "s" : ""} &lt; ${SEUIL_SOMMEIL} h</small>`;
+  const cellRpe = (rpe) => !rpe ? `<small>—</small>` : `${rpe.code !== "vert" ? pastilleStatut(rpe.code, rpe.code === "rouge" ? "Rouge" : "Orange") : ""}<strong>${rpe.ecart > 0 ? "+" : ""}${texte1(rpe.ecart)}</strong><small>moy. ${texte1(rpe.m7)} / habituel ${texte1(rpe.base)}</small>`;
+  const cellCharge = (c) => `${c.ecart !== null && c.ecart >= SEUIL_HAUSSE_CHARGE ? pastilleStatut("orange", "Hausse") : ""}<span class="charge-ligne">${miniCharge(c)}<strong>${c.ecart === null ? "—" : `${c.ecart > 0 ? "▲ +" : c.ecart < 0 ? "▼ " : "● "}${c.ecart} %`}</strong></span>`;
+  const btn = (j, contenu) => `<button type="button" class="lien-bouton cellule-bouton" data-a="coach-ouvrir-joueur" data-uid="${echapper(j.uid)}">${contenu}</button>`;
+  return `<div class="tableau-defile grille-equipe-cadre"><table class="tableau-admin grille-equipe">
+    <thead><tr><th>Joueur</th><th>Forme ce matin</th><th>Sommeil 7 j</th><th>RPE 7 j</th><th>Charge 7 j / sa norme</th><th>Balles 7 j</th><th>Exos sem.</th><th>Prépa</th><th>Rempl. 28 j</th><th>Dernière saisie</th></tr></thead>
+    <tbody>${rangs.map((g) => { const j = g.l.x.j; const grp = groupeDe(j); const b = ballesSemaine(g.l.f.reponses); return `<tr>
+      <th scope="row">${boutonJoueur(j)}${grp ? `<small>${echapper(grp)}</small>` : ""}</th>
+      <td data-label="Forme ce matin">${btn(j, cellForme(g))}</td>
+      <td data-label="Sommeil 7 j">${cellSommeil(g.ss)}</td>
+      <td data-label="RPE 7 j">${cellRpe(g.rpe)}</td>
+      <td data-label="Charge 7 j / sa norme">${btn(j, cellCharge(g.ch))}</td>
+      <td data-label="Balles 7 j">${b === null ? "—" : b.toLocaleString("fr-FR")}</td>
+      <td data-label="Exos sem.">${jauge(g.l.semaine, EXOS_ATTENDUS_SEMAINE)}</td>
+      <td data-label="Prépa">${g.prepa === null ? "…" : jauge(g.prepa, 3)}</td>
+      <td data-label="Rempl. 28 j" class="${g.rem < 60 ? "texte-corail" : ""}"><strong>${g.rem} %</strong></td>
+      <td data-label="Dernière saisie" class="${g.der.vieux ? "texte-corail" : ""}">${g.der.texte}</td>
+    </tr>`; }).join("")}</tbody></table></div>
+    <p class="petit">Triés « à regarder d'abord ». Chaque joueur est comparé à SA norme (Hooper 28 j, RPE et charge : ses 4 semaines d'avant). Mini-graphique : une barre par jour, trait corail = sa moyenne habituelle, trait gris en bas = pas de réponse. « Hausse » = charge + ${SEUIL_HAUSSE_CHARGE} % ou plus : une information à discuter, pas un risque. * = ligne de base en construction. Un prénom ou une case ouvre la fiche.</p>`;
 }
