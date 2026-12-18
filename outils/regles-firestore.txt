@@ -115,11 +115,12 @@ service cloud.firestore {
       }
 
       // 🔒 Réservé aux coachs (18/12/2026) : groupe de chaque joueur (Développement, Double pic…),
-      // nom et date d'arrivée. Le joueur ne le lit JAMAIS (ni son groupe, ni celui des autres).
+      // nom et date d'arrivée, seuils des couleurs réglés par les coachs. Le joueur ne le lit JAMAIS (ni son groupe, ni celui des autres).
       match /prive/{doc} {
         allow read, delete: if estCoach();
         allow create, update: if estCoach() && groupeExiste(code)
-          && request.resource.data.keys().hasOnly(['maj', 'groupes', 'joueurs'])
+          && request.resource.data.keys().hasOnly(['maj', 'groupes', 'joueurs', 'seuils'])
+          && (!('seuils' in request.resource.data) || request.resource.data.seuils is map)
           && request.resource.data.groupes is list && request.resource.data.groupes.size() <= 6
           && request.resource.data.joueurs is map && request.resource.data.joueurs.size() <= 300;
       }

@@ -1632,3 +1632,19 @@ body.rapport-ouvert { overflow: hidden; }
 }
 nav.onglets-fiche, nav.filtres { max-width: none; margin-left: 0; margin-right: 0; }
 @media (max-width: 700px) { .liste-joueurs tr { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* ---------- Version 2, étape 3 (18/12/2026) : disponibilité, santé, seuils ---------- */
+.choix-dispo, .choix-sante { display: flex; flex-wrap: wrap; gap: 6px; }
+.choix-dispo .filtre, .choix-sante .filtre { min-height: 42px; }
+.forme-sante { border-top: 1px solid var(--bord); margin-top: 6px; padding-top: 10px; }
+.grille-equipe { min-width: 1180px; }
+.seuils-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+.seuils-grille input { width: 100%; box-sizing: border-box; }
+.seuils-liste { display: flex; flex-direction: column; }
+.seuil-ligne { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--separateur); }
+.seuil-ligne small { display: block; color: var(--texte-doux); font-weight: 400; }
+.seuil-valeur { display: flex; align-items: center; gap: 8px; }
+.seuil-valeur input { width: 84px; min-height: 44px; text-align: center; box-sizing: border-box; }
+.seuil-valeur small { min-width: 64px; }
+.boutons-ligne { display: flex; flex-wrap: wrap; gap: 10px; margin: 4px 0 16px; }
+@media (max-width: 700px) { .grille-equipe { min-width: 0; } }

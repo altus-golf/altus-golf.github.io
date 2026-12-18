@@ -857,7 +857,7 @@ function vueCoach() {
   html += sousOngletsCoach();   // coach.js : rubriques de l'entrée choisie
   const vuesCoach = { "c-aujourdhui": vueCoachAujourdhui, "c-semaine": vueCoachSemaine, "c-equipe": vueCoachEquipe, "c-classements": vueCoachClassements,
     "c-pelz": vueCoachPelz, "c-distances": vueCoachDistances, "c-verifier": vueCoachVerifier,
-    "c-forme": vueCoachForme, "c-prepa": vueCoachPrepa, "c-calendrier": vueCoachCalendrier, "c-matchs": vueCoachMatchs };   // forme.js / prepa.js / calendrier.js / match.js
+    "c-forme": vueCoachForme, "c-prepa": vueCoachPrepa, "c-calendrier": vueCoachCalendrier, "c-seuils": vueCoachSeuils, "c-matchs": vueCoachMatchs };   // forme.js / prepa.js / calendrier.js / match.js
   if (vuesCoach[ongletCoach]) return html + vuesCoach[ongletCoach]();
   if (ongletCoach === "c-gestion") return html + vueCoachGestion();
   return html + vueCoachJoueur();

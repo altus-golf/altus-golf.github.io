@@ -16,7 +16,7 @@ const ONGLETS_COACH = [
   ["c-aujourdhui", "👥 Équipe"], ["c-semaine", "📅 Semaine"], ["c-forme", "💪 Forme du groupe"], ["c-equipe", "📋 Tableau des exos"],
   ["c-classements", "🏆 Classements"], ["c-pelz", "🏌️ Pelz"], ["c-matchs", "⚔️ Matchs"], ["c-prepa", "🏋️ Prépa du groupe"],
   ["c-joueur", "👤 Joueur"], ["c-distances", "🎯 Distances"], ["c-verifier", "⚠️ À vérifier"],
-  ["c-calendrier", "🗓️ Calendrier"], ["c-gestion", "⚙️ Défis et rapports"],
+  ["c-calendrier", "🗓️ Calendrier"], ["c-seuils", "🎚️ Seuils et groupes"], ["c-gestion", "⚙️ Défis et rapports"],
 ];
 // Réorganisation (maquette du 06/12/2026, après l'analyse « à la place d'un coach ») :
 // 5 entrées dans la barre au lieu de 12 onglets ; les anciens onglets deviennent des
@@ -31,7 +31,7 @@ const SECTIONS_COACH = [
   ["c-aujourdhui", "👥 Équipe", ["c-aujourdhui"]],
   ["s-joueur", "👤 Joueurs", ["c-joueur"]],
   ["s-groupe", "📊 Groupe", ["c-semaine", "c-equipe", "c-classements", "c-pelz", "c-matchs", "c-distances", "c-forme", "c-prepa"]],
-  ["s-gestion", "⚙️ Réglages", ["c-verifier", "c-calendrier", "c-gestion"]],
+  ["s-gestion", "⚙️ Réglages", ["c-seuils", "c-verifier", "c-calendrier", "c-gestion"]],
 ];
 const sectionDe = (id) => SECTIONS_COACH.find(([, , vues]) => vues.includes(id)) || SECTIONS_COACH[0];
 const dernierSousOnglet = {};      // entrée → dernier sous-onglet ouvert (retrouvé en revenant)
@@ -644,6 +644,12 @@ function vueCoachAujourdhui() {
       ${filtreGroupesEquipe(joueursTous)}
       ${!formesCoach ? `<p class="petit">Chargement des réponses…</p>` : !formesOk ? `<p class="petit">Réponses de la Forme illisibles (règles Firestore « forme » ?).</p>` : grilleEquipe(lignes)}
     </section>
+    ${(() => {   // Version 2, étape 3 : « Aujourd'hui, je suis… » (forme.js)
+      const indispo = lignes.filter((l) => l.r && l.r.dispo);
+      return indispo.length ? `<section class="bloc pr-bloc bloc-commentaires"><h2 class="bloc-titre">📍 Disponibilité du jour</h2>
+        <ul class="liste-commentaires">${indispo.map((l) => `<li><strong>${echapper(l.x.j.prenom)}</strong><span>${pastilleStatut(l.r.dispo === "malade" || l.r.dispo === "blesse" ? "rouge" : "gris", texteDispo(l.r.dispo))}</span></li>`).join("")}</ul>
+        <p class="petit">Déclaré par le joueur dans la Forme du matin. Les autres sont à l'entraînement (ou n'ont pas encore répondu).</p></section>` : "";
+    })()}
     ${commentaires.length ? `<section class="bloc pr-bloc bloc-commentaires"><h2 class="bloc-titre">💬 Commentaires du matin</h2>
       <ul class="liste-commentaires">${commentaires.map((l) => `<li><strong>${echapper(l.x.j.prenom)}</strong><span>${echapper(l.r.com)}</span></li>`).join("")}</ul></section>` : ""}
     <section class="bloc pr-bloc">
@@ -739,7 +745,7 @@ function sectionFormeJoueur(j) {
   const depuis7 = dateEnTexte(ajouterJours(new Date(), -7));
   const charge7 = f.reponses.filter((x) => x.d > depuis7).reduce((t, x) => t + chargeJour(x), 0);
   return sectionFiche("forme", "💪 Forme et charge", derniere ? `dernière réponse ${echapper(dateLisible(derniere.d))} · charge 7 j ${nombreUA(charge7)} UA` : "jamais remplie",
-    f.reponses.length ? `<h3 class="sous-titre-charge">📊 Charge</h3>${contenuCharge(f.reponses)}<h3 class="sous-titre-charge">7 derniers questionnaires</h3>${tableauReponsesForme(f.reponses, 7)}`
+    f.reponses.length ? `<h3 class="sous-titre-charge">📊 Charge</h3>${contenuCharge(f.reponses)}<h3 class="sous-titre-charge">7 derniers questionnaires</h3>${tableauReponsesForme(f.reponses, 7)}${blocSanteJoueur(f.reponses)}`
       : `<p class="petit">${echapper(j.prenom)} n'a encore jamais rempli la Forme du matin.</p>`);
 }
 
@@ -911,8 +917,9 @@ function blocMonCarnet() {
    Une ligne par joueur, triée « à regarder d'abord » : forme du matin, sommeil 7 j, RPE et charge
    comparés à SA norme, balles, exos, prépa, remplissage 28 j, dernière saisie. Mêmes calculs que
    💪 Forme (forme.js) ; rien de nouveau n'est enregistré. Seuils en haut (à rendre réglables plus tard). */
-const SEUIL_RPE_ECART = 1.5;        // RPE moyen des 7 derniers jours : + 1,5 point au-dessus de sa moyenne = orange
-const SEUIL_HAUSSE_CHARGE = 25;     // charge par jour (7 j) : + 25 % par rapport à ses 4 semaines d'avant = « Hausse » (information)
+let SEUIL_RPE_ECART = 1.5;        // RPE moyen des 7 derniers jours : + 1,5 point au-dessus de sa moyenne = orange
+let SEUIL_HAUSSE_CHARGE = 25;     // charge par jour (7 j) : + 25 % par rapport à ses 4 semaines d'avant = « Hausse » (information)
+let SEUIL_REMPLISSAGE = 60;         // % de formes remplies sur 28 jours sous lequel le chiffre passe en corail (réglable)
 const NOMS_HOOPER = { sommeil: "Sommeil", fatigue: "Fatigue", stress: "Stress", courbatures: "Courbatures" };
 
 // RPE moyen (golf et prépa) sur 7 jours, comparé aux 28 jours d'avant (au moins 3 valeurs de chaque côté)
@@ -974,9 +981,12 @@ function grilleEquipe(lignes) {
     const prepa = prepasCoach && !prepasCoach.erreur ? (prepasCoach[l.x.j.uid] || { seances: [] }).seances.filter((s) => s.d >= lundi).length : null;
     const der = derniereSaisie(l.x, rep);
     const rem = remplissage28(rep);
+    const sante = statutSante(rep);                      // forme.js : santé du lundi (OSTRC-H2)
+    const dispo = l.r && l.r.dispo ? l.r.dispo : "";     // forme.js : « Aujourd'hui, je suis… »
     const poids = (st ? { rouge: 30, orange: 10, vert: 0 }[st.code] : 5) + ({ rouge: 3, orange: 1 }[ss.code] || 0)
+      + (dispo === "malade" || dispo === "blesse" ? 20 : 0) + ({ rouge: 3, orange: 1 }[sante.code] || 0)
       + (rpe ? { rouge: 3, orange: 1 }[rpe.code] || 0 : 0) + (ch.ecart !== null && ch.ecart >= SEUIL_HAUSSE_CHARGE ? 1 : 0);
-    return { l, st, ss, rpe, ch, prepa, der, rem, poids };
+    return { l, st, ss, rpe, ch, prepa, der, rem, poids, sante, dispo };
   }).sort((a, b) => b.poids - a.poids || a.l.x.j.prenom.localeCompare(b.l.x.j.prenom, "fr"));
   const cellForme = (g) => {
     if (!g.l.r) return pastilleStatut("gris", "Pas répondu");
@@ -986,13 +996,13 @@ function grilleEquipe(lignes) {
   };
   const cellSommeil = (ss) => ss.code === "gris" ? `${pastilleStatut("gris", "Pas assez")}<small>${ss.n} réponse${ss.n > 1 ? "s" : ""}</small>`
     : `${pastilleStatut(ss.code, ss.texte)}<small>${texte1(ss.moy)} h · ${ss.nuits} nuit${ss.nuits > 1 ? "s" : ""} &lt; ${SEUIL_SOMMEIL} h</small>`;
-  const cellRpe = (rpe) => !rpe ? `<small>—</small>` : `${rpe.code !== "vert" ? pastilleStatut(rpe.code, rpe.code === "rouge" ? "Rouge" : "Orange") : ""}<strong>${rpe.ecart > 0 ? "+" : ""}${texte1(rpe.ecart)}</strong><small>moy. ${texte1(rpe.m7)} / habituel ${texte1(rpe.base)}</small>`;
+  const cellRpe = (rpe) => !rpe ? `<small>—</small>` : `${rpe.code !== "vert" ? pastilleStatut(rpe.code, rpe.code === "rouge" ? "Rouge" : "Orange") : ""}<strong>${rpe.ecart > 0 ? "+" : ""}${texte1(rpe.ecart)}</strong><small>${texte1(rpe.m7)} · hab. ${texte1(rpe.base)}</small>`;
   const cellCharge = (c) => `${c.ecart !== null && c.ecart >= SEUIL_HAUSSE_CHARGE ? pastilleStatut("orange", "Hausse") : ""}<span class="charge-ligne">${miniCharge(c)}<strong>${c.ecart === null ? "—" : `${c.ecart > 0 ? "▲ +" : c.ecart < 0 ? "▼ " : "● "}${c.ecart} %`}</strong></span>`;
   const btn = (j, contenu) => `<button type="button" class="lien-bouton cellule-bouton" data-a="coach-ouvrir-joueur" data-uid="${echapper(j.uid)}">${contenu}</button>`;
   return `<div class="tableau-defile grille-equipe-cadre"><table class="tableau-admin grille-equipe">
-    <thead><tr><th>Joueur</th><th>Forme ce matin</th><th>Sommeil 7 j</th><th>RPE 7 j</th><th>Charge 7 j / sa norme</th><th>Balles 7 j</th><th>Exos sem.</th><th>Prépa</th><th>Rempl. 28 j</th><th>Dernière saisie</th></tr></thead>
+    <thead><tr><th>Joueur</th><th>Forme ce matin</th><th>Sommeil 7 j</th><th>RPE 7 j</th><th>Charge 7 j / sa norme</th><th>Balles 7 j</th><th>Exos sem.</th><th>Prépa</th><th>Santé</th><th>Rempl. 28 j</th><th>Dernière saisie</th></tr></thead>
     <tbody>${rangs.map((g) => { const j = g.l.x.j; const grp = groupeDe(j); const b = ballesSemaine(g.l.f.reponses); return `<tr>
-      <th scope="row">${boutonJoueur(j)}${grp ? `<small>${echapper(grp)}</small>` : ""}</th>
+      <th scope="row">${boutonJoueur(j)}${grp ? `<small>${echapper(grp)}</small>` : ""}${g.dispo ? `<small>${pastilleStatut(g.dispo === "malade" || g.dispo === "blesse" ? "rouge" : "gris", texteDispo(g.dispo))}</small>` : ""}</th>
       <td data-label="Forme ce matin">${btn(j, cellForme(g))}</td>
       <td data-label="Sommeil 7 j">${cellSommeil(g.ss)}</td>
       <td data-label="RPE 7 j">${cellRpe(g.rpe)}</td>
@@ -1000,8 +1010,21 @@ function grilleEquipe(lignes) {
       <td data-label="Balles 7 j">${b === null ? "—" : b.toLocaleString("fr-FR")}</td>
       <td data-label="Exos sem.">${jauge(g.l.semaine, EXOS_ATTENDUS_SEMAINE)}</td>
       <td data-label="Prépa">${g.prepa === null ? "…" : jauge(g.prepa, 3)}</td>
-      <td data-label="Rempl. 28 j" class="${g.rem < 60 ? "texte-corail" : ""}"><strong>${g.rem} %</strong></td>
+      <td data-label="Santé">${pastilleStatut(g.sante.code, g.sante.texte)}${g.sante.zone ? `<small>${echapper(g.sante.zone)}</small>` : ""}</td>
+      <td data-label="Rempl. 28 j" class="${g.rem < SEUIL_REMPLISSAGE ? "texte-corail" : ""}"><strong>${g.rem} %</strong></td>
       <td data-label="Dernière saisie" class="${g.der.vieux ? "texte-corail" : ""}">${g.der.texte}</td>
     </tr>`; }).join("")}</tbody></table></div>
     <p class="petit">Triés « à regarder d'abord ». Chaque joueur est comparé à SA norme (Hooper 28 j, RPE et charge : ses 4 semaines d'avant). Mini-graphique : une barre par jour, trait corail = sa moyenne habituelle, trait gris en bas = pas de réponse. « Hausse » = charge + ${SEUIL_HAUSSE_CHARGE} % ou plus : une information à discuter, pas un risque. * = ligne de base en construction. Un prénom ou une case ouvre la fiche.</p>`;
+}
+
+// Fiche joueur › Charge et forme : santé de la semaine (OSTRC-H2), les 8 dernières semaines (version 2, étape 3)
+function blocSanteJoueur(reponses) {
+  const l = reponses.filter((r) => r.sante).slice(-8).reverse();
+  const tete = `<h3 class="sous-titre-charge">🩺 Santé de la semaine</h3>`;
+  if (!l.length) return tete + `<p class="petit">Pas encore de réponse santé (question posée une fois par semaine, le lundi).</p>`;
+  return tete + `<div class="tableau-defile"><table class="tableau-admin"><thead><tr><th>Semaine du</th><th>Statut</th><th>Entraînement</th><th>Volume réduit</th><th>Jeu gêné</th><th>Douleurs</th><th>Où / quoi</th><th>Score</th></tr></thead><tbody>
+    ${l.map((r) => { const s = r.sante, p = pointsSante(s), imp = s.q[0] === 3 || s.q[1] >= 2 || s.q[2] >= 2; return `<tr>
+      <td>${echapper(dateLisible(r.d))}</td><td>${pastilleStatut(imp ? "rouge" : p ? "orange" : "vert", imp ? "Problème important" : p ? "Gêne" : "RAS")}</td>
+      ${s.q.map((v, i) => `<td>${echapper(QUESTIONS_SANTE[i][1][v])}</td>`).join("")}<td>${echapper(s.zone) || "—"}</td><td>${p} / 100</td></tr>`; }).join("")}
+  </tbody></table></div><p class="petit">Questionnaire OSTRC-H2 (Clarsen et al., 2020) : score de gravité de 0 à 100. « Problème important » = entraînement ou jeu réduits moyennement ou plus.</p>`;
 }
