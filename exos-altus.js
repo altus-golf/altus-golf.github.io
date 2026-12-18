@@ -295,11 +295,20 @@ terminerExo = function () {
   const alerteNormale = window.alert;
   const messages = [];
   if (scores) window.alert = (m) => messages.push(String(m));
+  const exo = exoAffiche, debut = Date.now();
   try { terminerExoGolf(); } finally { scoreAltusEnAttente = null; window.alert = alerteNormale; }
+  // 📅 Score d'un autre jour (fiche papier) : le tour (détail par distance) est rangé au même jour
+  if (exo && !scoreDAujourdhui()) {
+    const cle = EXOS_POINTS[exo].cleTours;
+    const tours = lireStockage(cle, [], PREFIXE_SCORES);
+    const dernier = Array.isArray(tours) ? tours[tours.length - 1] : null;
+    if (dernier && dernier.t >= debut) { dernier.d = dateDuScore(); ecrireStockage(cle, tours, PREFIXE_SCORES); }
+  }
   if (scores && messages.length) {
     // On garde le détail des ratés (2e ligne) de l'appli golf
     const detail = messages[0].split("\n").slice(1).filter((l) => !l.includes("record")).join("\n");
-    alert(scores.map(([id, v]) => `${itemDe(id).titre} : ${texteScore(id, v)}`).join("\n") + (detail ? "\n" + detail : ""));
+    alert(scores.map(([id, v]) => `${itemDe(id).titre} : ${texteScore(id, v)}`).join("\n") + (detail ? "\n" + detail : "")
+      + (scoreDAujourdhui() ? "" : `\n📅 Rangé au ${texteJourScore(dateDuScore())}.`));
   }
 };
 
@@ -307,12 +316,13 @@ terminerExo = function () {
 /* ---------- Test de Pelz ---------- */
 
 // Scores de la semaine : { a: 23, c: 17 … } (le dernier score de chaque situation depuis lundi)
-function pelzDeLaSemaine() {
-  const lundi = lundiDe();
+// Semaine = celle du jour choisi pour le score (📅, scores.js), aujourd'hui en général
+function pelzDeLaSemaine(lundi = lundiDe(texteEnDate(dateDuScore()))) {
+  const dimanche = dateEnTexte(ajouterJours(texteEnDate(lundi), 6));
   const scores = lireScores();
   const res = {};
   PELZ_SITUATIONS.forEach((s) => {
-    const cetteSemaine = (scores["pelz-" + s.id] || []).filter((x) => x.d >= lundi);
+    const cetteSemaine = (scores["pelz-" + s.id] || []).filter((x) => x.d >= lundi && x.d <= dimanche);
     if (cetteSemaine.length) res[s.id] = cetteSemaine[cetteSemaine.length - 1].v;
   });
   return res;
@@ -382,7 +392,7 @@ function enregistrerSaisie(id) {
     const s = l[l.length - 1];        // le score qu'on vient d'enregistrer (même heure t)
     ecrireStockage("detailsTC", normaliserDetailsTC([...mesDetailsTC(), { t: s.t, d: s.d, id, dist }]), PREFIXE_SCORES);
   }
-  alert(`✅ ${item.titre} : ${texteScore(id, v)} enregistré${Object.keys(dist).length ? ` (avec le détail de ${Object.keys(dist).length} distance${Object.keys(dist).length > 1 ? "s" : ""})` : ""}.`);
+  alert(`✅ ${item.titre} : ${texteScore(id, v)} enregistré${Object.keys(dist).length ? ` (avec le détail de ${Object.keys(dist).length} distance${Object.keys(dist).length > 1 ? "s" : ""})` : ""}${scoreDAujourdhui() ? "" : ` au ${texteJourScore(dateDuScore())}`}.`);
   apresUnExo(id);                     // app.js
 }
 // Tableau du détail par distance d'un Test Center Fix : moyenne, meilleur, nombre, puis chaque test
@@ -418,7 +428,7 @@ function zonePelz() {
   const total = Object.values(semaine).reduce((t, v) => t + v, 0);
   const enCours = pelzEnCours();
   return `<div class="zone-pelz">
-    <p class="pelz-semaine"><strong>Pelz de la semaine : ${faites} / ${PELZ_SITUATIONS.length} situations</strong>${faites === PELZ_SITUATIONS.length ? ` · total <strong>${total} / ${PELZ_MAX_TOTAL}</strong>` : ""}</p>
+    <p class="pelz-semaine"><strong>Pelz ${lundiDe(texteEnDate(dateDuScore())) === lundiDe() ? "de la semaine" : `de la semaine du ${echapper(dateLisible(lundiDe(texteEnDate(dateDuScore()))))}`} : ${faites} / ${PELZ_SITUATIONS.length} situations</strong>${faites === PELZ_SITUATIONS.length ? ` · total <strong>${total} / ${PELZ_MAX_TOTAL}</strong>` : ""}</p>
     ${enCours ? `<button type="button" class="bouton principal pleine-largeur" data-a="pelz-reprendre">⛳ Reprendre : ${echapper(nomPelz(enCours.s))} (${enCours.balles.length}/10)</button>` : ""}
     <ul class="pelz-liste">${PELZ_SITUATIONS.map((s) => `<li>
       <span><strong>${echapper(s.nom)}</strong><small>${echapper(s.detail)}</small></span>
@@ -484,14 +494,15 @@ function terminerPelz(t) {
     // Total de la semaine : un seul par semaine (remplacé si une situation est refaite)
     const total = Object.values(semaine).reduce((a, b) => a + b, 0);
     const scores = lireScores();
-    scores["pelz-total"] = (scores["pelz-total"] || []).filter((x) => x.d < lundiDe());
+    const lundi = lundiDe(texteEnDate(dateDuScore())), dimanche = dateEnTexte(ajouterJours(texteEnDate(lundi), 6));
+    scores["pelz-total"] = (scores["pelz-total"] || []).filter((x) => x.d < lundi || x.d > dimanche);
     ecrireStockage("scores", scores, PREFIXE_SCORES);
     enregistrerScoreSansSuite("pelz-total", total);
-    texteTotal = `\n🏁 Pelz complet cette semaine : ${total} / ${PELZ_MAX_TOTAL}.`;
+    texteTotal = `\n🏁 Pelz complet ${scoreDAujourdhui() || lundi === lundiDe() ? "cette semaine" : `la semaine du ${dateLisible(lundi)}`} : ${total} / ${PELZ_MAX_TOTAL}.`;
   }
   apresUnExo("pelz");
   const record = avant.length && score > Math.max(...avant) ? "\n🏆 Nouveau record sur cette situation !" : "";
-  alert(`Pelz · ${nomPelz(t.s)} : ${score} / 40.${record}${texteTotal}`);
+  alert(`Pelz · ${nomPelz(t.s)} : ${score} / 40.${record}${texteTotal}${scoreDAujourdhui() ? "" : `\n📅 Rangé au ${texteJourScore(dateDuScore())}.`}`);
 }
 
 document.addEventListener("click", async (e) => {
@@ -610,7 +621,7 @@ function terminerLadder(t) {
   ecrireStockage("ladderEnCours", null, PREFIXE_SCORES);
   document.getElementById("trefle-jeu").hidden = true;
   const l = mesLadders();
-  l.push({ t: Date.now(), d: dateEnTexte(new Date()), de: t.de, a: t.a, sens: sensLadder(t.sens), balles });
+  l.push({ t: Date.now(), d: dateDuScore(), de: t.de, a: t.a, sens: sensLadder(t.sens), balles });
   ecrireStockage("ladders", normaliserLadders(l), PREFIXE_SCORES);
   // Record perso : moins de balles que tous ses Ladders précédents sur les mêmes distances
   const memes = l.slice(0, -1).filter((x) => x.de === t.de && x.a === t.a && x.sens === sensLadder(t.sens)).map((x) => x.balles);

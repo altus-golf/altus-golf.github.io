@@ -306,7 +306,9 @@ function carteExo(fiche, options = {}) {
       <summary>Règles</summary>
       <p class="regles">${echapper(fiche.regles)}</p>
     </details>
+    ${fiche.id === "pelz" || fiche.ladder || fiche.saisie ? choixJourScore() : ""}
     ${fiche.id === "pelz" ? zonePelz() : fiche.ladder ? zoneLadder() : fiche.saisie ? zoneSaisie(fiche) : fiche.technique ? zoneTechnique(fiche) : zoneExoPoints(fiche.id)}
+    ${fiche.id === "pelz" || fiche.ladder || fiche.saisie || fiche.technique ? "" : choixJourScore()}
   </article>`;
 }
 
@@ -823,6 +825,7 @@ function vueMoi() {
   const hist = {};
   for (const [id, liste] of Object.entries(lireScores())) if (Array.isArray(liste) && liste.length) hist[id] = liste.map((s) => [s.d, s.v]);
   return `<p class="semaine-info">${exosDeLaSemaine()} exo${exosDeLaSemaine() > 1 ? "s" : ""} joué${exosDeLaSemaine() > 1 ? "s" : ""} cette semaine</p>
+    ${blocsMoiForme()}
     ${blocMonCarnet()}
     ${blocRecords(hist, "⭐ Mes records")}
     ${blocLaddersListe(mesLadders(), "🪜 Mes Ladders")}
