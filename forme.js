@@ -38,16 +38,56 @@ const CALIBRAGE_FORME = 20;          // questionnaires avant d'utiliser la moyen
 const MAX_BALLES = 1500;
 // Seuil de balles sur 7 jours au-delà duquel un joueur apparaît dans ⚠️ À vérifier.
 // null = pas de seuil (à régler plus tard, par ex. 1500) ; le repère individuel (moyenne 28 j) marche sans.
-const SEUIL_BALLES_SEMAINE = null;
+let SEUIL_BALLES_SEMAINE = null;      // réglable (⚙️ Réglages › Seuils et groupes)
 // 🛏️ Alerte sommeil (coach, 21/11/2026) sur les 7 derniers jours (questionnaires remplis seulement).
 // Seuil : recommandation de l'American Academy of Sleep Medicine pour les 13-18 ans = 8 à 10 h par nuit
 // (Paruthi et al., 2016, J Clin Sleep Med 12(6):785-786).
-const SEUIL_SOMMEIL = 8;              // heures
-const SOMMEIL_NUITS_ORANGE = 3;       // orange : 3 nuits ou plus sous le seuil…
-const SOMMEIL_MOY_ORANGE = 8;         // … OU moyenne sur 7 jours sous 8 h
-const SOMMEIL_NUITS_ROUGE = 5;        // rouge : 5 nuits ou plus sous le seuil…
-const SOMMEIL_MOY_ROUGE = 7;          // … OU moyenne sur 7 jours sous 7 h
-const SOMMEIL_MIN_REPONSES = 4;       // moins de 4 réponses sur 7 jours = pas assez de données (pas d'alerte)
+let SEUIL_SOMMEIL = 8;              // heures
+let SOMMEIL_NUITS_ORANGE = 3;       // orange : 3 nuits ou plus sous le seuil…
+let SOMMEIL_MOY_ORANGE = 8;         // … OU moyenne sur 7 jours sous 8 h
+let SOMMEIL_NUITS_ROUGE = 5;        // rouge : 5 nuits ou plus sous le seuil…
+let SOMMEIL_MOY_ROUGE = 7;          // … OU moyenne sur 7 jours sous 7 h
+const SOMMEIL_MIN_REPONSES = 4;
+// Forme (Hooper) : orange au-dessus de SA moyenne des 28 jours + 1 écart-type, rouge + 2 (Hooper et Mackinnon, 1995).
+// Réglables dans ⚙️ Réglages › Seuils et groupes (version 2, étape 3) ; valeurs par défaut ici.
+let HOOPER_ET_ORANGE = 1;
+let HOOPER_ET_ROUGE = 2;
+
+/* ---------- Version 2, étape 3 (18/12/2026) : disponibilité du jour et santé du lundi ---------- */
+// « Aujourd'hui, je suis… » : un trou dans les données n'est plus ambigu pour le coach
+const DISPOS = [["entrainement", "À l'entraînement"], ["cours", "En cours"], ["competition", "En compétition"], ["repos", "Au repos"], ["malade", "Malade"], ["blesse", "Blessé"]];
+const texteDispo = (id) => (DISPOS.find(([k]) => k === id) || [, ""])[1];
+// Santé de la semaine = les 4 questions de l'OSTRC-H2 (Clarsen et al., 2020, Br J Sports Med 54:390-396),
+// posées UNE fois par semaine (le lundi, ou au premier questionnaire de la semaine). Points de chaque réponse
+// = barème de l'OSTRC (score de gravité 0 à 100). Problème « important » = volume ou performance réduits
+// moyennement ou plus, ou pas d'entraînement possible (définition de l'OSTRC).
+const QUESTIONS_SANTE = [
+  ["As-tu pu t'entraîner et jouer normalement ces 7 derniers jours ?", ["Oui, sans problème de santé", "Oui, mais avec un problème de santé", "En partie, à cause d'un problème de santé", "Non, à cause d'un problème de santé"], [0, 8, 17, 25]],
+  ["As-tu réduit ton entraînement à cause d'un problème de santé ?", ["Pas du tout", "Un peu", "Moyennement", "Beaucoup", "Je n'ai pas pu m'entraîner"], [0, 6, 13, 19, 25]],
+  ["Ton jeu a-t-il été gêné par un problème de santé ?", ["Pas du tout", "Un peu", "Moyennement", "Beaucoup", "Je n'ai pas pu jouer"], [0, 6, 13, 19, 25]],
+  ["As-tu eu des douleurs ou des symptômes ?", ["Aucun", "Légers", "Moyens", "Forts"], [0, 8, 17, 25]],
+];
+function normaliserSante(s) {
+  if (!s || typeof s !== "object" || !Array.isArray(s.q) || s.q.length !== 4) return null;
+  if (!s.q.every((v, i) => Number.isInteger(v) && v >= 0 && v < QUESTIONS_SANTE[i][1].length)) return null;
+  return { q: s.q.slice(), zone: typeof s.zone === "string" ? s.zone.trim().slice(0, 60) : "" };
+}
+const pointsSante = (s) => s.q.reduce((t, v, i) => t + QUESTIONS_SANTE[i][2][v], 0);
+// Joueur : la santé est demandée s'il n'y a pas encore de réponse santé depuis lundi
+function santeAttendue(reponses) {
+  const lundi = lundiDe(), auj = dateEnTexte(new Date());
+  return !reponses.some((r) => r.d >= lundi && r.d !== auj && r.sante);
+}
+// Coach : dernière réponse santé des 7 derniers jours → { code, texte, zone, points }
+function statutSante(reponses) {
+  const depuis = dateEnTexte(ajouterJours(new Date(), -7));
+  const r = [...reponses].reverse().find((x) => x.d > depuis && x.sante);
+  if (!r) return { code: "gris", texte: "Pas répondu", zone: "", points: null, d: null };
+  const s = r.sante, points = pointsSante(s);
+  const important = s.q[0] === 3 || s.q[1] >= 2 || s.q[2] >= 2;
+  const code = important ? "rouge" : points > 0 ? "orange" : "vert";
+  return { code, texte: important ? "Problème important" : points > 0 ? "Gêne" : "RAS", zone: s.zone, points, d: r.d };
+}       // moins de 4 réponses sur 7 jours = pas assez de données (pas d'alerte)
 
 let formeBrouillon = null;           // réponses en cours de saisie (joueur)
 let formeOuverte = false;            // joueur : « ✏️ Modifier » la forme du jour
@@ -71,6 +111,8 @@ function normaliserReponseForme(r) {
     balles: entierEntre(r.balles, 0, MAX_BALLES) ? r.balles : null,   // ancien questionnaire sans balles = null (pas 0)
     prepaMin: nb(r.prepaMin, 600), prepaRpe: entierEntre(r.prepaRpe, 0, 10) ? r.prepaRpe : null,
     com: typeof r.com === "string" ? r.com.slice(0, 300) : "",
+    ...(DISPOS.some(([k]) => k === r.dispo) && r.dispo !== "entrainement" ? { dispo: r.dispo } : {}),
+    ...(normaliserSante(r.sante) ? { sante: normaliserSante(r.sante) } : {}),
     ...(r.src === "form" ? { src: "form" } : {}),   // réponse reprise de l'ancien Google Form (import du coach)
   };
 }
@@ -147,7 +189,7 @@ function statutForme(reponses, r) {
   const l = base.length >= 5 ? base : avant.slice(-28).map(indiceHooper);
   const moy = l.reduce((t, v) => t + v, 0) / l.length;
   const et = Math.sqrt(l.reduce((t, v) => t + (v - moy) ** 2, 0) / Math.max(1, l.length - 1));
-  const code = h > moy + 2 * et ? "rouge" : h > moy + et ? "orange" : "vert";
+  const code = h > moy + HOOPER_ET_ROUGE * et ? "rouge" : h > moy + HOOPER_ET_ORANGE * et ? "orange" : "vert";
   return { code, texte: { vert: "Vert", orange: "Orange", rouge: "Rouge" }[code], calibrage: false, moy };
 }
 
@@ -210,7 +252,8 @@ function boutonsNote(champ, valeur, min, max, colonnes) {
 function formeVierge() {
   const p = typeof prepaDeLaVeille === "function" ? prepaDeLaVeille() : null;
   return { sommeil: null, fatigue: null, stress: null, courbatures: null, heures: "", golfH: "", balles: "", golfRpe: null,
-    prepaMin: p && p.minutes !== null ? p.minutes : "", prepaRpe: p ? p.rpe : null, com: "" };
+    prepaMin: p && p.minutes !== null ? p.minutes : "", prepaRpe: p ? p.rpe : null, com: "",
+    dispo: "entrainement", sante: [null, null, null, null], zone: "" };
 }
 function blocFormeDuMatin() {
   const m = moi();
@@ -227,8 +270,10 @@ function blocFormeDuMatin() {
       <button type="button" class="lien-bouton" data-a="forme-modifier">✏️ Modifier ma réponse</button>
     </section>`;
   }
-  const b = formeBrouillon || (formeBrouillon = r ? { ...r, heures: r.heures ?? "", golfH: r.golfMin === null || r.golfMin === undefined ? "" : virguleA(r.golfMin / 60), balles: r.balles ?? "", prepaMin: r.prepaMin ?? "" }
+  const b = formeBrouillon || (formeBrouillon = r ? { ...r, heures: r.heures ?? "", golfH: r.golfMin === null || r.golfMin === undefined ? "" : virguleA(r.golfMin / 60), balles: r.balles ?? "", prepaMin: r.prepaMin ?? "",
+      dispo: r.dispo || "entrainement", sante: r.sante ? r.sante.q.slice() : [null, null, null, null], zone: r.sante ? r.sante.zone : "" }
     : formeVierge());
+  const avecSante = santeAttendue(locale.reponses);
   const champTexte = (id, valeur, etiquette, attributs) => `<label class="forme-champ"><span>${etiquette}</span>
     <input id="forme-${id}" value="${echapper(String(valeur ?? ""))}" ${attributs}></label>`;
   // Visuel ALTUS (21/11/2026) : pastille « x / 4 » des notes remplies, mot du barème choisi à droite
@@ -238,6 +283,11 @@ function blocFormeDuMatin() {
   return `<section class="bloc pr-bloc bloc-forme">
     <div class="forme-tete"><h2 class="bloc-titre">☀️ Forme du jour</h2><span class="pastille-compte ${remplies === 4 ? "complet" : ""}">${remplies} / 4</span></div>
     <p class="bloc-info">30 secondes, chaque matin. Pour les 4 notes : 1 = le meilleur état, 7 = le pire. Seuls tes coachs voient tes réponses.</p>
+    <div class="forme-question">
+      <h3>📍 Aujourd'hui, je suis…</h3>
+      <div class="choix-dispo" role="group" aria-label="Aujourd'hui, je suis">${DISPOS.map(([k, t]) => `<button type="button" class="filtre ${b.dispo === k ? "actif" : ""}" data-a="forme-dispo" data-v="${k}" aria-pressed="${b.dispo === k}">${t}</button>`).join("")}</div>
+      ${b.dispo === "malade" || b.dispo === "blesse" ? `<p class="petit">Remplis quand même tes notes : elles aident ton coach à voir comment tu récupères. Dis ce qui ne va pas dans le commentaire.</p>` : ""}
+    </div>
     ${CHAMPS_HOOPER.map(([c, titre, textes]) => `<div class="forme-question">
       <div class="forme-q-tete"><h3>${titre}</h3>${motChoisi(b[c] ? textes[b[c] - 1] : "")}</div>
       ${boutonsNote(c, b[c], 1, 7, 7)}
@@ -262,6 +312,12 @@ function blocFormeDuMatin() {
         ${boutonsNote("prepaRpe", b.prepaRpe, 0, 10, 6)}
       </div>
     </div>
+    ${avecSante ? `<div class="forme-sante">
+      <h3 class="forme-hier-titre">🩺 Santé de la semaine <small>(une fois par semaine)</small></h3>
+      ${QUESTIONS_SANTE.map(([q, choix], i) => `<div class="forme-question"><p class="forme-sous-titre">${i + 1}. ${q}</p>
+        <div class="choix-sante" role="group">${choix.map((t, v) => `<button type="button" class="filtre ${b.sante[i] === v ? "actif" : ""}" data-a="forme-sante" data-q="${i}" data-v="${v}" aria-pressed="${b.sante[i] === v}">${t}</button>`).join("")}</div></div>`).join("")}
+      ${b.sante.some((v) => v) ? `<label class="forme-champ"><span>Où ? Quoi ? <small>(ex. poignet gauche, rhume)</small></span><input id="forme-zone" value="${echapper(b.zone || "")}" maxlength="60"></label>` : ""}
+    </div>` : ""}
     <div class="forme-question">
       <h3>💬 Un commentaire ? <small>(douleur, blessure, examens, moral…)</small></h3>
       <textarea id="forme-com" rows="2" maxlength="300" class="forme-commentaire">${echapper(b.com || "")}</textarea>
@@ -301,12 +357,15 @@ async function envoyerFormeDuJour() {
   else if (balles !== null && (!Number.isInteger(balles) || balles < 0 || balles > MAX_BALLES)) messageForme = `Nombre de balles tapées : un nombre entier entre 0 et ${MAX_BALLES} (ou laisse vide).`;
   else if (prepaMin === null || Number.isNaN(prepaMin) || prepaMin < 0 || prepaMin > 600) messageForme = "Indique tes minutes de prépa physique d'hier (0 si pas de prépa).";
   else if (prepaMin > 0 && b.prepaRpe === null) messageForme = "Choisis le RPE de ta séance de prépa (0 à 10).";
+  else if (santeAttendue(maFormeLocale().reponses) && b.sante.some((v) => v === null)) messageForme = "Réponds aux 4 questions « Santé de la semaine ».";
   if (messageForme) return afficherVue();
+  const avecSante = santeAttendue(maFormeLocale().reponses);
   const r = normaliserReponseForme({
     d: dateEnTexte(new Date()), t: Date.now(),
     sommeil: b.sommeil, fatigue: b.fatigue, stress: b.stress, courbatures: b.courbatures,
     heures: Math.round(heures * 100) / 100, golfMin: Math.round(golfMin), golfRpe: golfMin > 0 ? b.golfRpe : 0, balles,
     prepaMin: Math.round(prepaMin), prepaRpe: prepaMin > 0 ? b.prepaRpe : 0, com: String(b.com || "").trim(),
+    dispo: b.dispo, ...(avecSante ? { sante: { q: b.sante, zone: String(b.zone || "") } } : {}),
   });
   const locale = maFormeLocale();
   const reponses = locale.reponses.filter((x) => x.d !== r.d).concat([r]);
@@ -323,6 +382,8 @@ async function envoyerFormeDuJour() {
 function actionForme(a, bouton) {
   if (a === "forme-note" && formeBrouillon) { formeBrouillon[bouton.dataset.champ] = Number(bouton.dataset.v); return afficherVue(); }
   if (a === "forme-envoyer") return envoyerFormeDuJour();
+  if (a === "forme-dispo" && formeBrouillon) { formeBrouillon.dispo = bouton.dataset.v; return afficherVue(); }
+  if (a === "forme-sante" && formeBrouillon) { formeBrouillon.sante = [...formeBrouillon.sante]; formeBrouillon.sante[Number(bouton.dataset.q)] = Number(bouton.dataset.v); return afficherVue(); }
   if (a === "forme-modifier") { formeOuverte = true; formeBrouillon = null; messageForme = ""; return afficherVue(); }
   if (a === "forme-annuler") { formeOuverte = false; formeBrouillon = null; messageForme = ""; return afficherVue(); }
   if (a === "forme-coach-joueur") { joueurFormeCoach = bouton.dataset.uid; return afficherVue(); }
@@ -374,7 +435,10 @@ function formesDemo(db) {
       const balles = !golf ? 0 : i === 0 && k < 2 ? 520 + k * 200 : 150 + ((i * 37 + k * 11) % 7) * 25;
       reponses.push({ d, t: Date.now() - i * 864e5, sommeil: n(2 + (k % 2)), fatigue: n(3), stress: n(2 + (i < 3 && k === 1 ? 4 : 0)), courbatures: n(2),
         heures: k === 1 && i < 7 ? 6.5 + (i % 3) * 0.5 : k === 3 && i < 7 ? (i % 2 ? 9 : 7.5) : 7.5 + ((i + k) % 4) * 0.5, golfMin: golf, golfRpe: golf ? 4 + ((i + k) % 4) : 0, balles, prepaMin: prepa, prepaRpe: prepa ? 5 + (k % 3) : 0,
-        com: i === 1 && k === 2 ? "Douleur au poignet gauche" : "" });
+        com: i === 1 && k === 2 ? "Douleur au poignet gauche" : "",
+        // Version 2, étape 3 : un joueur malade aujourd'hui, un en cours ; santé chaque lundi (une gêne au poignet)
+        ...(i === 0 && k === 4 ? { dispo: "malade" } : i === 0 && k === 5 ? { dispo: "cours" } : {}),
+        ...(texteEnDate(d).getDay() === 1 ? { sante: k === 2 && i < 7 ? { q: [1, 1, 1, 2], zone: "Poignet gauche" } : k === 4 && i < 7 ? { q: [2, 2, 2, 2], zone: "Grippe" } : { q: [0, 0, 0, 0], zone: "" } } : {}) });
     }
     res[b.uid] = { uid: b.uid, prenom: b.prenom, reponses };
   });

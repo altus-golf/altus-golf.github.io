@@ -28,6 +28,45 @@ let ongletFiche = "resume";         // onglet ouvert dans la fiche (gardé d'un 
 const ONGLETS_FICHE = [["resume", "Résumé"], ["jour", "Jour par jour"], ["golf", "Golf"], ["forme", "Charge et forme"],
   ["physique", "Physique"], ["notes", "Exos donnés et message"], ["corrections", "Corrections"]];
 
+/* ---------- Version 2, étape 3 (18/12/2026) : seuils réglables par le coach ----------
+   Rangés dans le même document réservé aux coachs (prive/joueurs, champ « seuils »). Sans réglage :
+   les valeurs conseillées (celles du guide, sources dans forme.js / coach.js). Seuls les coachs les lisent :
+   le joueur ne voit jamais de couleur d'alerte. */
+const SEUILS_DEFAUT = { hooperOrange: 1, hooperRouge: 2, sommeil: 8, nuitsOrange: 3, moyOrange: 8, nuitsRouge: 5, moyRouge: 7,
+  rpeOrange: 5, rpeRouge: 7, rpeEcart: 1.5, hausseCharge: 25, ballesSemaine: null, remplissage: 60 };
+// [min, max, libellé, unité, aide] de chaque seuil (formulaire + contrôle des valeurs reçues en ligne)
+const CHAMPS_SEUILS = [
+  ["hooperOrange", 0.5, 3, "Forme (Hooper) : orange au-dessus de sa moyenne +", "écart-type", "Hooper et Mackinnon, 1995"],
+  ["hooperRouge", 1, 4, "Forme (Hooper) : rouge au-dessus de sa moyenne +", "écarts-types", ""],
+  ["sommeil", 6, 10, "Sommeil : repère par nuit", "h", "13-18 ans : 8 à 10 h (Paruthi et al., 2016)"],
+  ["nuitsOrange", 1, 7, "Sommeil : orange à partir de", "nuits courtes sur 7", ""],
+  ["moyOrange", 5, 10, "Sommeil : orange si la moyenne 7 j passe sous", "h", ""],
+  ["nuitsRouge", 1, 7, "Sommeil : rouge à partir de", "nuits courtes sur 7", ""],
+  ["moyRouge", 4, 10, "Sommeil : rouge si la moyenne 7 j passe sous", "h", ""],
+  ["rpeOrange", 1, 10, "RPE : orange à partir de", "/ 10", "Couleur des RPE (joueur et coach)"],
+  ["rpeRouge", 1, 10, "RPE : rouge à partir de", "/ 10", ""],
+  ["rpeEcart", 0.5, 5, "RPE 7 j : orange au-dessus de sa moyenne de", "point(s)", ""],
+  ["hausseCharge", 5, 100, "Charge 7 j : « Hausse » au-delà de", "% de sa norme", "Une information à discuter, pas un risque (Impellizzeri et al., 2020)"],
+  ["ballesSemaine", 100, 5000, "Balles sur 7 jours : signaler au-delà de", "balles", "Vide = pas de seuil (le repère individuel marche sans)"],
+  ["remplissage", 10, 100, "Remplissage 28 j : en corail sous", "%", ""],
+];
+function normaliserSeuils(x) {
+  const s = {};
+  CHAMPS_SEUILS.forEach(([cle, min, max]) => {
+    const v = x && typeof x === "object" ? x[cle] : undefined;
+    if (typeof v === "number" && Number.isFinite(v) && v >= min && v <= max) s[cle] = Math.round(v * 10) / 10;
+  });
+  return s;
+}
+// Les seuils réglés remplacent les valeurs par défaut des calculs (forme.js, coach.js)
+function appliquerSeuils(s) {
+  const v = { ...SEUILS_DEFAUT, ...(s || {}) };
+  HOOPER_ET_ORANGE = v.hooperOrange; HOOPER_ET_ROUGE = v.hooperRouge;
+  SEUIL_SOMMEIL = v.sommeil; SOMMEIL_NUITS_ORANGE = v.nuitsOrange; SOMMEIL_MOY_ORANGE = v.moyOrange; SOMMEIL_NUITS_ROUGE = v.nuitsRouge; SOMMEIL_MOY_ROUGE = v.moyRouge;
+  SEUILS_RPE.orange = v.rpeOrange; SEUILS_RPE.rouge = v.rpeRouge; SEUIL_RPE_ECART = v.rpeEcart; SEUIL_HAUSSE_CHARGE = v.hausseCharge;
+  SEUIL_BALLES_SEMAINE = v.ballesSemaine; SEUIL_REMPLISSAGE = v.remplissage;
+}
+
 function normaliserPrive(x) {
   const d = x && typeof x === "object" ? x : {};
   const texte = (v, n) => (typeof v === "string" ? v.trim().slice(0, n) : "");
@@ -38,7 +77,7 @@ function normaliserPrive(x) {
     if (!/^[a-z0-9-]{1,40}$/.test(cle) || !v || typeof v !== "object") return;
     joueurs[cle] = { groupe: texte(v.groupe, 30), nom: texte(v.nom, 40), arrivee: jourValide(v.arrivee) ? v.arrivee : "" };
   });
-  return { groupes, joueurs };
+  return { groupes, joueurs, seuils: normaliserSeuils(d.seuils) };
 }
 
 async function chargerPriveCoach() {
@@ -53,18 +92,20 @@ async function chargerPriveCoach() {
     } catch (e) { res = { erreur: true }; }
   } else res = { erreur: true };
   priveCoach = res;
+  if (!res.erreur) appliquerSeuils(res.seuils);
   priveCoachChargement = false;
   afficherVue();
 }
 
 async function ecrirePriveCoach(p) {
-  const enLigne = { maj: dateEnTexte(new Date()), groupes: p.groupes, joueurs: p.joueurs };
+  const enLigne = { maj: dateEnTexte(new Date()), groupes: p.groupes, joueurs: p.joueurs, seuils: p.seuils || {} };
   if (modeDemo()) { const db = baseDemo(); db.prive = enLigne; ecrireStockage("demo", db); }
   else {
     try { await groupeCoach(codeCoach()).collection("prive").doc("joueurs").set(enLigne); }
     catch (e) { return "Enregistrement refusé : colle d'abord le bloc « prive » des règles Firestore (outils/regles-firestore.txt) dans la console Firebase."; }
   }
   priveCoach = normaliserPrive(enLigne);
+  appliquerSeuils(priveCoach.seuils);
   return "";
 }
 
@@ -194,11 +235,65 @@ function vueListeJoueurs(joueurs) {
   </div>`;
 }
 
+// ⚙️ Réglages › Seuils et groupes
+let messageSeuils = "";
+function vueCoachSeuils() {
+  if (!priveCoach) { Promise.resolve().then(chargerPriveCoach); return `<p class="petit">Chargement…</p>`; }
+  if (priveCoach.erreur) return `<section class="bloc pr-bloc"><p class="erreur">Réglages illisibles : colle le bloc « prive » des règles Firestore (outils/regles-firestore.txt) dans la console Firebase.</p></section>`;
+  const v = { ...SEUILS_DEFAUT, ...priveCoach.seuils };
+  const n = (g) => Object.values(priveCoach.joueurs).filter((x) => x.groupe === g).length;
+  return `${messageSeuils ? `<p class="${messageSeuils.startsWith("✅") ? "petit" : "erreur"}">${echapper(messageSeuils)}</p>` : ""}
+    <section class="bloc pr-bloc">
+      <h2 class="bloc-titre">👥 Groupes</h2>
+      <p class="petit">🔒 Visibles seulement des coachs. Le groupe de chaque joueur se choisit dans sa fiche. Renommer un groupe le renomme pour tous ses joueurs ; vider un nom retire ce groupe (ses joueurs passent « sans groupe », rien d'autre n'est effacé).</p>
+      <div class="seuils-grille">${priveCoach.groupes.map((g, i) => `<label class="prepa-champ"><span>Groupe ${i + 1} <small>(${n(g)} joueur${n(g) > 1 ? "s" : ""})</small></span><input id="grp-${i}" value="${echapper(g)}" maxlength="30"></label>`).join("")}
+        ${priveCoach.groupes.length < MAX_GROUPES ? `<label class="prepa-champ"><span>Nouveau groupe</span><input id="grp-nouveau" maxlength="30" placeholder="ex. Pros"></label>` : ""}</div>
+    </section>
+    <section class="bloc pr-bloc">
+      <h2 class="bloc-titre">🎚️ Seuils des couleurs</h2>
+      <p class="petit">Chaque joueur est comparé à SA norme. Les couleurs disent « à regarder », jamais « à arrêter » : la décision reste celle du coach.</p>
+      <div class="seuils-liste">${CHAMPS_SEUILS.map(([cle, min, max, lib, unite, aide]) => `<label class="seuil-ligne"><span><strong>${lib}</strong>${aide ? `<small>${aide}</small>` : ""}</span>
+        <span class="seuil-valeur"><input id="seuil-${cle}" inputmode="decimal" value="${v[cle] === null ? "" : texte1(v[cle])}" aria-label="${echapper(lib)}"><small>${unite}</small></span></label>`).join("")}</div>
+    </section>
+    <div class="boutons-ligne"><button type="button" class="bouton principal action-corail" data-a="seuils-enregistrer">Enregistrer</button>
+      <button type="button" class="bouton" data-a="seuils-defaut">Revenir aux valeurs conseillées</button></div>`;
+}
+async function enregistrerSeuils(defaut) {
+  const p = normaliserPrive(priveCoach);
+  // Groupes : renommer / retirer / ajouter
+  const anciens = p.groupes, nouveaux = [];
+  anciens.forEach((g, i) => {
+    const nv = ((document.getElementById(`grp-${i}`) || { value: g }).value || "").trim().slice(0, 30);
+    Object.values(p.joueurs).forEach((x) => { if (x.groupe === g) x.groupe = nv; });
+    if (nv && !nouveaux.includes(nv)) nouveaux.push(nv);
+  });
+  const ajout = ((document.getElementById("grp-nouveau") || { value: "" }).value || "").trim().slice(0, 30);
+  if (ajout && !nouveaux.includes(ajout) && nouveaux.length < MAX_GROUPES) nouveaux.push(ajout);
+  if (!nouveaux.length) return "Garde au moins un groupe.";
+  p.groupes = nouveaux;
+  // Seuils
+  if (defaut) p.seuils = {};
+  else {
+    const s = {};
+    for (const [cle, min, max, lib] of CHAMPS_SEUILS) {
+      const t = ((document.getElementById(`seuil-${cle}`) || { value: "" }).value || "").trim();
+      if (t === "") { if (cle === "ballesSemaine") continue; return `${lib} : indique une valeur.`; }
+      const val = Number(t.replace(",", "."));
+      if (!Number.isFinite(val) || val < min || val > max) return `${lib} : entre ${texte1(min)} et ${texte1(max)}.`;
+      s[cle] = val;
+    }
+    if ((s.hooperRouge ?? 2) <= (s.hooperOrange ?? 1) || (s.rpeRouge ?? 7) <= (s.rpeOrange ?? 5)) return "Le seuil rouge doit être plus haut que le seuil orange.";
+    p.seuils = s;
+  }
+  return (await ecrirePriveCoach(p)) || (defaut ? "✅ Valeurs conseillées remises." : "✅ Réglages enregistrés.");
+}
+
 document.addEventListener("click", async (e) => {
   const bouton = e.target.closest("[data-a]");
   if (!bouton) return;
   const a = bouton.dataset.a;
   if (a === "equipe-groupe") { groupeFiltre = bouton.dataset.g || ""; afficherVue(); }
+  if (a === "seuils-enregistrer" || a === "seuils-defaut") { messageSeuils = await enregistrerSeuils(a === "seuils-defaut"); afficherVue(); window.scrollTo(0, 0); }
   if (a === "joueurs-liste") { listeJoueursCoach = true; afficherVue(); window.scrollTo(0, 0); }
   if (a === "fiche-onglet") { ongletFiche = bouton.dataset.o; afficherVue(); }
   if (a === "coach-joueur") listeJoueursCoach = false;   // ancienne puce d'un joueur : app.js redessine

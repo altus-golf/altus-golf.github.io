@@ -245,10 +245,16 @@
 - Groupe de chaque joueur (coachs seulement) + filtre ; ➕ Ajouter un joueur ; jour par jour (branche `carnet`) inclus.
 - À faire par le coach avant la mise en ligne : coller le bloc « prive » des règles Firestore.
 
-## 18/12/2026 — Version 2, étape 2 (v98, branche `etape2`, PAS encore publiée)
+## 18/12/2026 — Version 2, étape 2 (v98, publiée : PR #23)
 - Navigation coach : Équipe, Joueurs, Groupe + Réglages (Forme et Prépa du groupe rangées dans Groupe ; À vérifier, Calendrier, Défis et rapports dans Réglages).
 - Joueurs : la liste (groupe, âge, exos de la semaine, dernière saisie, compte) + Ajouter un joueur, puis la fiche en 7 onglets.
 
 
 ## 18/12/2026 — v99 : plus d'alerte « saisi 2 fois le même jour »
 - Faire le même exo plusieurs fois dans la journée est normal : tous les scores sont comptés et ne sont plus signalés dans ⚠️ À vérifier, ☀️ Aujourd'hui (à faire) ni dans l'onglet « À vérifier » / les lignes orange du rapport Excel.
+
+## 18/12/2026 — Version 2, étape 3 (v100, PR à venir)
+- Forme du matin : « Aujourd'hui, je suis… » (entraînement, cours, compétition, repos, malade, blessé) et « Santé de la semaine » (OSTRC-H2, une fois par semaine).
+- Coach : colonne Santé et disponibilité dans la grille Équipe, bloc « Disponibilité du jour », santé des 8 dernières semaines dans la fiche.
+- Réglages › Seuils et groupes : seuils des couleurs et noms des groupes réglables. Règle « prive » à recoller (champ « seuils » ajouté).
+
