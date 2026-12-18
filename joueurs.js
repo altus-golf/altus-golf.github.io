@@ -22,6 +22,11 @@ let priveCoach = null;              // document « prive/joueurs » (coach) ; { 
 let priveCoachChargement = false;
 let groupeFiltre = "";              // filtre de la grille Équipe ("" = tous)
 let messageJoueurs = "";
+// Version 2, étape 2 (18/12/2026) : entrée « Joueurs » = la liste, puis la fiche en onglets
+let listeJoueursCoach = true;       // true = la liste ; false = la fiche du joueur choisi (joueurCoach)
+let ongletFiche = "resume";         // onglet ouvert dans la fiche (gardé d'un joueur à l'autre)
+const ONGLETS_FICHE = [["resume", "Résumé"], ["jour", "Jour par jour"], ["golf", "Golf"], ["forme", "Charge et forme"],
+  ["physique", "Physique"], ["notes", "Exos donnés et message"], ["corrections", "Corrections"]];
 
 function normaliserPrive(x) {
   const d = x && typeof x === "object" ? x : {};
@@ -145,8 +150,48 @@ async function ajouterUnJoueur() {
       if (e2) attention = attention || e2;
     }
   }
-  joueurCoach = b.uid;
+  joueurCoach = b.uid; listeJoueursCoach = false; ongletFiche = "resume";
   return `✅ ${prenom} est ajouté. Il peut se connecter et choisir son prénom.${attention ? " ⚠ " + attention : ""}`;
+}
+
+// 👤 Joueurs : la liste (groupe, âge, exos de la semaine, dernière saisie, compte) + ➕ Ajouter un joueur
+function vueListeJoueurs(joueurs) {
+  if (!formesCoach) Promise.resolve().then(chargerFormesCoach);
+  if (!mesuresCoach) Promise.resolve().then(chargerMesuresCoach);
+  if (!priveCoach) Promise.resolve().then(chargerPriveCoach);
+  const lundi = lundiDe(), auj = dateEnTexte(new Date());
+  const visibles = joueurs.filter(dansLeFiltre);
+  const donnees = scoresDuRapport(visibles, {});   // classeur.js : scores de chacun (30 derniers par exo)
+  const numero = (x) => { const memes = joueurs.filter((y) => slugPrenom(y.prenom) === slugPrenom(x.prenom)); return memes.length > 1 ? `<sup>${memes.indexOf(x) + 1}</sup>` : ""; };
+  const lignes = donnees.map((x) => {
+    const j = x.j;
+    const reponses = formesCoach && !formesCoach.erreur ? formeDe(j).reponses : [];
+    const der = derniereSaisie(x, reponses);   // coach.js
+    const m = mesuresCoach && !mesuresCoach.erreur ? mesuresDe(j) : null;
+    const age = m && m.naissance ? Math.floor(ageDecimal(m.naissance, auj)) : null;
+    const exos = ITEMS_ALTUS.reduce((n, it) => n + (it.id === "pelz-total" ? 0 : x.scores[it.id].filter(([d]) => d >= lundi).length), 0);
+    const compte = j.source !== "classeur" ? `<span class="statut statut-forme-vert">Connecté</span>`
+      : Object.keys(j.hist).length ? `<span class="statut statut-attente">Historique importé</span>` : `<span class="statut statut-forme-orange">En attente de connexion</span>`;
+    return `<tr>
+      <th scope="row"><button type="button" class="lien-bouton lien-joueur" data-a="coach-ouvrir-joueur" data-uid="${echapper(j.uid)}">${echapper(j.prenom)}${numero(j)}</button></th>
+      <td data-label="Groupe">${echapper(groupeDe(j)) || "—"}</td>
+      <td data-label="Âge">${age === null ? "—" : `${age} ans`}</td>
+      <td data-label="Exos sem.">${exos}</td>
+      <td data-label="Dernière saisie" class="${der.vieux ? "texte-corail" : ""}">${der.texte}</td>
+      <td data-label="Compte">${compte}</td>
+    </tr>`;
+  });
+  return `<div class="liste-joueurs-page">
+    <section class="bloc pr-bloc">
+      <h2 class="bloc-titre">👤 ${visibles.length} joueur${visibles.length > 1 ? "s" : ""}</h2>
+      ${filtreGroupesEquipe(joueurs)}
+      <div class="tableau-defile"><table class="tableau-admin liste-joueurs">
+        <thead><tr><th>Joueur</th><th>Groupe</th><th>Âge</th><th>Exos sem.</th><th>Dernière saisie</th><th>Compte</th></tr></thead>
+        <tbody>${lignes.join("")}</tbody></table></div>
+      <p class="petit">Un prénom ouvre sa fiche. Le groupe et l'âge ne sont visibles que des coachs.</p>
+    </section>
+    ${blocAjouterJoueur()}
+  </div>`;
 }
 
 document.addEventListener("click", async (e) => {
@@ -154,6 +199,9 @@ document.addEventListener("click", async (e) => {
   if (!bouton) return;
   const a = bouton.dataset.a;
   if (a === "equipe-groupe") { groupeFiltre = bouton.dataset.g || ""; afficherVue(); }
+  if (a === "joueurs-liste") { listeJoueursCoach = true; afficherVue(); window.scrollTo(0, 0); }
+  if (a === "fiche-onglet") { ongletFiche = bouton.dataset.o; afficherVue(); }
+  if (a === "coach-joueur") listeJoueursCoach = false;   // ancienne puce d'un joueur : app.js redessine
   if (a === "joueur-ajouter") {
     bouton.disabled = true;
     messageJoueurs = await ajouterUnJoueur();
