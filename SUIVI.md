@@ -266,6 +266,7 @@
 
 ## 18/12/2026 — Version 2, étape 5 (v102, branche `etape5`, PAS encore publiée)
 - 🏆 Résultats de compétition : saisie par les coachs dans Réglages › Calendrier (score par tour, place, résultat court ; par du parcours facultatif), liste « Résultats à saisir » ; affichés dans la fiche du joueur › Résumé et dans 📈 Moi du joueur. Rien à recoller (champ `resultats` déjà prévu par les règles).
+- 🏆 Nouvelle rubrique coach 📊 Groupe › 🏆 Compétitions (demande du coach) : créer une compétition, voir celles à venir et passées (avec les places), saisir les résultats. Mêmes données que le calendrier.
 - 🩺 Suivi santé : quand un joueur signale une gêne ou un problème (OSTRC-H2), le coach note le suivi (statut + note) dans la fiche › Charge et forme ; « 🩺 À suivre » dans la grille Équipe et bloc « Santé à suivre ». Rangé dans le document coach `prive` (jamais visible des joueurs).
 - Cycles : prévus à l'étape 6 (nouvelle règle Firestore à recoller).
 

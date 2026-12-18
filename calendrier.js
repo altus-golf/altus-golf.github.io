@@ -138,12 +138,15 @@ function listeParMois(evenements, avecActions) {
     mois = m;
     const b = bientot(e);
     const c = e.competition;
-    const details = [datesEvenement(e), e.lieu, c && c.format, c && c.tours ? `${c.tours} tour${c.tours > 1 ? "s" : ""}` : "", c && c.niveau].filter(Boolean).map(echapper).join(" · ");
+    const details = [datesEvenement(e), e.lieu, c && c.format, c && c.tours ? `${c.tours} tour${c.tours > 1 ? "s" : ""}` : "", c && c.par ? `par ${c.par}` : "", c && c.niveau].filter(Boolean).map(echapper).join(" · ");
     return `${titreMois}<div class="cal-evenement">
       <div class="cal-tete">${pastilleType(e)}${b ? `<span class="cal-bientot">${echapper(b)}</span>` : ""}</div>
       <strong class="cal-titre">${echapper(e.titre)}</strong>
       <span class="petit">${details}</span>
       ${e.note ? `<span class="cal-note">${echapper(e.note)}</span>` : ""}
+      ${avecActions && e.type === "competition" && Object.keys(e.resultats).length ? `<span class="petit cal-podium">🏆 ${Object.entries(e.resultats)
+        .sort(([, a], [, b]) => (a.place || 999) - (b.place || 999)).slice(0, 6)
+        .map(([p, r]) => `${echapper(p)} ${r.place ? `${r.place}${r.place === 1 ? "er" : "e"}` : echapper(r.note) || (r.tours.length ? `${totalResultat(r)}` : "")}`).join(" · ")}</span>` : ""}
       ${avecActions ? `<span class="petit">👥 ${e.joueurs === "tous" ? "Tout le groupe" : echapper(e.joueurs.join(", "))}</span>
         <div class="cal-actions">${e.type === "competition" && e.debut <= dateEnTexte(new Date()) ? `<button type="button" class="bouton principal" data-a="cal-resultats" data-id="${echapper(e.id)}">🏆 Résultats${Object.keys(e.resultats).length ? ` (${Object.keys(e.resultats).length})` : ""}</button>` : ""}
         <button type="button" class="bouton" data-a="cal-modifier" data-id="${echapper(e.id)}">✏️ Modifier</button>
@@ -162,29 +165,21 @@ function blocAVenir() {
   </section>`;
 }
 
-/* ---------- Coach : onglet 🗓️ Calendrier ---------- */
-function nouveauBrouillonCal() {
-  const auj = dateEnTexte(new Date());
-  return { id: null, type: "competition", titre: "", debut: auj, fin: auj, lieu: "", tous: true, joueurs: [], note: "", format: "stroke play", tours: "", niveau: "", par: "" };
-}
-function vueCoachCalendrier() {
-  if (resultatsCal) { const r = blocResultatsCal(); if (r) return r; }
-  if (!calBrouillon) calBrouillon = nouveauBrouillonCal();
-  const b = calBrouillon;
-  const prenoms = [...new Set(joueursForme().map((j) => j.prenom))];   // forme.js
-  const auj = dateEnTexte(new Date());
-  const tous = trierEvenements([...(groupeDonnees.calendrier || [])]);
-  const avenir = tous.filter((e) => e.fin >= auj), passes = tous.filter((e) => e.fin < auj).reverse();
-  const option = (v, choisi, texte = v) => `<option value="${echapper(v)}" ${v === choisi ? "selected" : ""}>${echapper(texte)}</option>`;
-  const sansResultats = passes.filter((e) => e.type === "competition" && !Object.keys(e.resultats).length && e.fin >= dateEnTexte(ajouterJours(new Date(), -JOURS_RESULTATS_A_SAISIR)));
-  return `${sansResultats.length ? `<section class="bloc pr-bloc bloc-commentaires"><h2 class="bloc-titre">🏆 Résultats à saisir</h2>
-      <ul class="liste-commentaires">${sansResultats.map((e) => `<li><strong>${echapper(e.titre)}</strong><span>${echapper(datesEvenement(e))}
+// Formulaire commun « Nouvel événement » (🗓️ Calendrier) / « Nouvelle compétition » (🏆 Compétitions)
+function blocResultatsASaisir(passes) {
+  const l = passes.filter((e) => e.type === "competition" && !Object.keys(e.resultats).length && e.fin >= dateEnTexte(ajouterJours(new Date(), -JOURS_RESULTATS_A_SAISIR)));
+  return `${l.length ? `<section class="bloc pr-bloc bloc-commentaires"><h2 class="bloc-titre">🏆 Résultats à saisir</h2>
+      <ul class="liste-commentaires">${l.map((e) => `<li><strong>${echapper(e.titre)}</strong><span>${echapper(datesEvenement(e))}
         <button type="button" class="lien-bouton" data-a="cal-resultats" data-id="${echapper(e.id)}">Saisir les résultats</button></span></li>`).join("")}</ul></section>` : ""}
-    ${messageResultats ? `<p class="bloc-info">${echapper(messageResultats)}</p>` : ""}
-    <section class="bloc pr-bloc">
-      <h2 class="bloc-titre">${b.id ? "✏️ Modifier l'événement" : "➕ Nouvel événement"}</h2>
+    ${messageResultats ? `<p class="bloc-info">${echapper(messageResultats)}</p>` : ""}`;
+}
+function formulaireEvenement(prenoms, competitionSeule) {
+  const b = calBrouillon;
+  const option = (v, choisi, texte = v) => `<option value="${echapper(v)}" ${v === choisi ? "selected" : ""}>${echapper(texte)}</option>`;
+  return `<section class="bloc pr-bloc">
+      <h2 class="bloc-titre">${b.id ? (competitionSeule ? "✏️ Modifier la compétition" : "✏️ Modifier l'événement") : competitionSeule ? "➕ Nouvelle compétition" : "➕ Nouvel événement"}</h2>
       <div class="prepa-saisie cal-saisie">
-        <label class="prepa-champ"><span>Type</span><select id="cal-type" class="prepa-select">${TYPES_EVENEMENTS.map((t) => option(t.id, b.type, t.nom)).join("")}</select></label>
+        ${competitionSeule ? "" : `<label class="prepa-champ"><span>Type</span><select id="cal-type" class="prepa-select">${TYPES_EVENEMENTS.map((t) => option(t.id, b.type, t.nom)).join("")}</select></label>`}
         <label class="prepa-champ"><span>Début</span><input id="cal-debut" type="date" value="${echapper(b.debut)}"></label>
         <label class="prepa-champ"><span>Fin</span><input id="cal-fin" type="date" value="${echapper(b.fin)}"></label>
       </div>
@@ -202,9 +197,27 @@ function vueCoachCalendrier() {
       </fieldset>
       <label class="prepa-champ prepa-champ-large"><span>Note</span><textarea id="cal-note" rows="2" maxlength="300" class="forme-commentaire">${echapper(b.note)}</textarea></label>
       ${messageCalendrier ? `<p class="${messageCalendrier.startsWith("✅") ? "bloc-info" : "erreur"}">${echapper(messageCalendrier)}</p>` : ""}
-      <div class="cal-actions"><button type="button" class="bouton principal" data-a="cal-enregistrer">${b.id ? "Enregistrer les modifications" : "Ajouter au calendrier"}</button>
+      <div class="cal-actions"><button type="button" class="bouton principal" data-a="cal-enregistrer">${b.id ? "Enregistrer les modifications" : competitionSeule ? "Ajouter la compétition" : "Ajouter au calendrier"}</button>
         ${b.id ? `<button type="button" class="bouton" data-a="cal-nouveau">Annuler</button>` : ""}</div>
-    </section>
+    </section>`;
+}
+
+/* ---------- Coach : onglet 🗓️ Calendrier ---------- */
+function nouveauBrouillonCal() {
+  const auj = dateEnTexte(new Date());
+  return { id: null, type: "competition", titre: "", debut: auj, fin: auj, lieu: "", tous: true, joueurs: [], note: "", format: "stroke play", tours: "", niveau: "", par: "" };
+}
+function vueCoachCalendrier() {
+  if (resultatsCal) { const r = blocResultatsCal(); if (r) return r; }
+  if (!calBrouillon) calBrouillon = nouveauBrouillonCal();
+  const b = calBrouillon;
+  const prenoms = [...new Set(joueursForme().map((j) => j.prenom))];   // forme.js
+  const auj = dateEnTexte(new Date());
+  const tous = trierEvenements([...(groupeDonnees.calendrier || [])]);
+  const avenir = tous.filter((e) => e.fin >= auj), passes = tous.filter((e) => e.fin < auj).reverse();
+  const option = (v, choisi, texte = v) => `<option value="${echapper(v)}" ${v === choisi ? "selected" : ""}>${echapper(texte)}</option>`;
+  return `${blocResultatsASaisir(passes)}
+    ${formulaireEvenement(prenoms, false)}
     <section class="bloc pr-bloc bloc-calendrier">
       <h2 class="bloc-titre">🗓️ À venir <small>(${avenir.length})</small></h2>
       ${avenir.length ? listeParMois(avenir, true) : `<p class="petit">Aucun événement pour l'instant.</p>`}
@@ -212,6 +225,37 @@ function vueCoachCalendrier() {
       <p class="petit">Les joueurs voient les événements qui les concernent en bas de leur onglet 🎯 Séance. Résultats d'une compétition : bouton « 🏆 Résultats » dès qu'elle a commencé.</p>
     </section>`;
 }
+/* ---------- Coach : 📊 Groupe › 🏆 Compétitions (18/12/2026, demande du coach) ----------
+   Un endroit à part pour créer les compétitions et suivre leurs résultats. Les données restent
+   celles du calendrier (même document) : une compétition créée ici apparaît aussi dans
+   🗓️ Calendrier et dans le « À venir » des joueurs concernés. */
+function vueCoachCompetitions() {
+  if (resultatsCal) { const r = blocResultatsCal(); if (r) return r; }
+  // Le formulaire est commun avec le calendrier : ici, toujours une compétition
+  if (!calBrouillon || calBrouillon.type !== "competition") calBrouillon = nouveauBrouillonCal();   // type « competition » par défaut
+  const prenoms = [...new Set(joueursForme().map((j) => j.prenom))];   // forme.js
+  const auj = dateEnTexte(new Date());
+  const toutes = trierEvenements((groupeDonnees.calendrier || []).filter((e) => e.type === "competition"));
+  const avenir = toutes.filter((e) => e.fin >= auj), passees = toutes.filter((e) => e.fin < auj).reverse();
+  const annee = String(new Date().getFullYear());
+  const nRes = passees.filter((e) => e.debut.startsWith(annee)).reduce((n, e) => n + Object.keys(e.resultats).length, 0);
+  return `<div class="kpis">
+      <div class="kpi"><span>À venir</span><strong>${avenir.length}</strong><small>${avenir[0] ? `prochaine : ${echapper(avenir[0].titre)}` : "aucune prévue"}</small></div>
+      <div class="kpi"><span>Jouées en ${annee}</span><strong>${passees.filter((e) => e.debut.startsWith(annee)).length}</strong><small>${nRes} résultat${nRes > 1 ? "s" : ""} de joueur saisi${nRes > 1 ? "s" : ""}</small></div>
+    </div>
+    ${blocResultatsASaisir(passees)}
+    ${formulaireEvenement(prenoms, true)}
+    <section class="bloc pr-bloc bloc-calendrier">
+      <h2 class="bloc-titre">🏆 Compétitions à venir <small>(${avenir.length})</small></h2>
+      ${avenir.length ? listeParMois(avenir, true) : `<p class="petit">Aucune compétition prévue.</p>`}
+    </section>
+    <section class="bloc pr-bloc bloc-calendrier">
+      <h2 class="bloc-titre">Compétitions passées <small>(${passees.length})</small></h2>
+      ${passees.length ? listeParMois(passees, true) : `<p class="petit">Aucune compétition passée.</p>`}
+      <p class="petit">Les compétitions créées ici apparaissent aussi dans Réglages › 🗓️ Calendrier et dans le « À venir » des joueurs concernés.</p>
+    </section>`;
+}
+
 // Champs du formulaire : on garde ce qui est tapé ; type et « Tout le groupe » redessinent
 document.addEventListener("input", (e) => {
   const id = e.target.id || "";
@@ -270,7 +314,8 @@ async function actionCalendrier(a, bouton) {
       lieu: b.lieu, joueurs: b.tous ? "tous" : b.joueurs, note: b.note,
       competition: b.type === "competition" ? { format: b.format, tours, niveau: b.niveau, par } : null, resultats: b.resultats || {},
     });
-    messageCalendrier = (await ecrireEvenement(e)) || (b.id ? "✅ Événement modifié." : "✅ Événement ajouté au calendrier.");
+    const quoi = b.type === "competition" ? ["✅ Compétition modifiée.", "✅ Compétition ajoutée (aussi visible dans le calendrier)."] : ["✅ Événement modifié.", "✅ Événement ajouté au calendrier."];
+    messageCalendrier = (await ecrireEvenement(e)) || (b.id ? quoi[0] : quoi[1]);
     if (messageCalendrier.startsWith("✅")) calBrouillon = nouveauBrouillonCal();
     return afficherVue();
   }

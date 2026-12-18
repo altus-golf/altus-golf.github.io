@@ -861,7 +861,7 @@ function vueCoach() {
   html += sousOngletsCoach();   // coach.js : rubriques de l'entrée choisie
   const vuesCoach = { "c-aujourdhui": vueCoachAujourdhui, "c-semaine": vueCoachSemaine, "c-equipe": vueCoachEquipe, "c-classements": vueCoachClassements,
     "c-pelz": vueCoachPelz, "c-distances": vueCoachDistances, "c-verifier": vueCoachVerifier,
-    "c-forme": vueCoachForme, "c-prepa": vueCoachPrepa, "c-calendrier": vueCoachCalendrier, "c-seuils": vueCoachSeuils, "c-matchs": vueCoachMatchs };   // forme.js / prepa.js / calendrier.js / match.js
+    "c-forme": vueCoachForme, "c-prepa": vueCoachPrepa, "c-calendrier": vueCoachCalendrier, "c-competitions": vueCoachCompetitions, "c-seuils": vueCoachSeuils, "c-matchs": vueCoachMatchs };   // forme.js / prepa.js / calendrier.js / match.js
   if (vuesCoach[ongletCoach]) return html + vuesCoach[ongletCoach]();
   if (ongletCoach === "c-gestion") return html + vueCoachGestion();
   return html + vueCoachJoueur();
@@ -1001,7 +1001,7 @@ function vueCoachJoueur() {
         const bloc = blocCompetitionsJoueur(j.prenom), n = resultatsDuJoueur(j.prenom).length;
         return sectionFiche("competitions", "🏆 Résultats de compétition", n ? `${n} compétition${n > 1 ? "s" : ""}` : "aucun résultat",
           (bloc || `<p class="petit">Aucun résultat saisi pour ${echapper(j.prenom)}.</p>`)
-          + `<button type="button" class="bouton" data-a="coach-onglet" data-onglet="c-calendrier">Saisir dans Réglages › Calendrier</button>`);
+          + `<button type="button" class="bouton" data-a="coach-onglet" data-onglet="c-competitions">Saisir dans Groupe › Compétitions</button>`);
       })()
       + SECTION_A_VENIR("🎯 Objectifs et observations du coach", "Objectif du cycle, ce qui a été travaillé en séance, à continuer / à changer. Repris dans le bulletin mensuel.")
       + SECTION_A_VENIR("📋 Assiduité", "Présences, retards, heures individuelles de la semaine. Repris dans le bulletin mensuel."),

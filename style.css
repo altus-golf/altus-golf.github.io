@@ -1704,3 +1704,4 @@ nav.onglets-fiche, nav.filtres { max-width: none; margin-left: 0; margin-right: 
   .tableau-resultats input.res-note { width: 9em; }
   .tableau-resultats th, .tableau-resultats td { padding: 6px 4px; }
 }
+.cal-podium { color: var(--texte); font-weight: 600; }
