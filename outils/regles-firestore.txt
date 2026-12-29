@@ -125,6 +125,15 @@ service cloud.firestore {
           && request.resource.data.joueurs is map && request.resource.data.joueurs.size() <= 300;
       }
 
+      // 🗓️ Saison et cycles (29/12/2026) : un document par saison (« 2026-2027 »), écrit et lu
+      // par les coachs SEULEMENT (cycles : dates, objectif, priorités, charge prévue, tests).
+      match /saison/{doc} {
+        allow read, delete: if estCoach();
+        allow create, update: if estCoach() && groupeExiste(code)
+          && request.resource.data.keys().hasOnly(['maj', 'cycles'])
+          && request.resource.data.cycles is list && request.resource.data.cycles.size() <= 12;
+      }
+
       // 🗓️ Calendrier (21/11/2026) : écrit par les coachs, lu par les membres du groupe (pas confidentiel)
       match /calendrier/{id} {
         allow read: if connecte() && groupeExiste(code);
