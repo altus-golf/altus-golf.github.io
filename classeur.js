@@ -570,6 +570,7 @@ async function telechargerRapport() {
     const fp = classeur.addWorksheet("Pelz");
     const fdi = classeur.addWorksheet("Réussite distance");
     const ftc = classeur.addWorksheet("Test Center Fix");
+    const fsc = classeur.addWorksheet("Séances coach");
     const fv = classeur.addWorksheet("À vérifier");
     const fsa = classeur.addWorksheet("Saisie");
     const fpa = classeur.addWorksheet("Paramètres");
@@ -929,6 +930,24 @@ async function telechargerRapport() {
     [16, 34, 11, 10, ...DTC.map(() => 8)].forEach((w, k) => { ftc.getColumn(k + 1).width = w; });
     figer(ftc, 2, 5);
     figer(fdi, 0, 4);
+
+    // ---------- Séances avec le coach (V2, étape 9, seances.js) : un chiffre par ligne ----------
+    // Pour comparer soi-même avec les KPI de tournoi (Shot Pattern) : filtre / tableau croisé dans Excel.
+    if (!seancesCoach) await chargerSeancesCoach(true);
+    titreFeuille(fsc, "Séances avec le coach", "Chaque chiffre noté pendant une séance avec le coach, une ligne par chiffre (filtre ou tableau croisé dynamique pour comparer avec les tournois). Une séance sans chiffre a une ligne sans valeur.");
+    ligneEnTete(fsc, 4, ["Joueur", "Date", "Compartiment", "Club / situation", "Chiffre", "Valeur", "Unité", "Ce qui a été fait"]);
+    const lignesSC = [];
+    donnees.forEach((x) => seancesDe(x.j).forEach((sc) => {
+      const base = [x.nom, versDateExcel(sc.d), nomCompartiment(sc.comp), sc.club];
+      if (!sc.donnees.length) lignesSC.push({ d: sc.d, nom: x.nom, l: [...base, "", "", "", sc.fait] });
+      sc.donnees.forEach((z, k) => lignesSC.push({ d: sc.d, nom: x.nom, l: [...base, z.nom, z.v, z.unite, k ? "" : sc.fait] }));
+    }));
+    lignesSC.sort((a, b) => a.nom.localeCompare(b.nom, "fr") || a.d.localeCompare(b.d));
+    lignesSC.forEach((z, i) => ligneValeurs(fsc, 5 + i, z.l));
+    if (!lignesSC.length) fsc.getCell(5, 1).value = seancesCoach && seancesCoach.erreur ? "Séances illisibles (bloc « seances » des règles Firestore à coller)." : "Aucune séance notée pour l'instant.";
+    else fsc.autoFilter = { from: { row: 4, column: 1 }, to: { row: 4 + lignesSC.length, column: 8 } };
+    [16, 11, 13, 18, 22, 9, 8, 60].forEach((w, k) => { fsc.getColumn(k + 1).width = w; });
+    figer(fsc, 1, 4);
 
     // ---------- À vérifier : erreurs de saisie et manques ----------
     titreFeuille(fv, "À vérifier", `Repéré automatiquement par le site. Les lignes concernées sont en orange dans l'onglet Saisie. Corrections : espace coachs > progrès du joueur > ✏️ Effacer / ➕ Ajouter un score.`);

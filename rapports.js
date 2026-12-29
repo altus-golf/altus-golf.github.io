@@ -342,6 +342,8 @@ async function rapportJoueur() {
   const ressentis = (((groupeDonnees && groupeDonnees.consignes[j.uid]) || {}).ressentis || []).filter((r) => dans(r.d));
   const nomTechnique = (id) => ((TECHNIQUES.find(([t]) => t === id) || [])[1]) || (ficheDe(id) || {}).titre || id;   // exos-altus.js
   const matchs = matchsEntre(du, au).filter((m) => slugPrenom(m.j1) === slugPrenom(j.prenom) || slugPrenom(m.j2) === slugPrenom(j.prenom));
+  if (!seancesCoach) await chargerSeancesCoach(true);   // seances.js
+  const seancesAvecCoach = seancesDe(j).filter((sc) => dans(sc.d)).reverse();
   const evts = evenementsEntre(plusJours(au, 1), plusJours(au, 30)).filter((e) => concerne(e, j.prenom));   // calendrier.js
   const kpi = (t, v) => `<div class="rapport-kpi"><span>${t}</span><strong>${v}</strong></div>`;
   let corps = enteteRapport(`Rapport de ${j.prenom}`, `Du ${dateLongue(du)} au ${dateLongue(au)}`, conf)
@@ -365,6 +367,10 @@ async function rapportJoueur() {
   });
   if (pelz.length) corps += `<h2>Test de Pelz</h2>` + tableRapport(["Semaine du", "Situations", `Total /${PELZ_MAX_TOTAL}`],
     pelz.map((p) => [echapperRapport(dateLisible(p.l)), `${p.pz.n} / ${PELZ_SITUATIONS.length}`, p.pz.total === null ? "incomplet" : `<strong>${p.pz.total}</strong>`]));
+  if (seancesAvecCoach.length) corps += `<h2>Séances avec le coach</h2>` + tableRapport(["Date", "Compartiment", "Club / situation", "Ce qui a été fait", "Chiffres"],
+    seancesAvecCoach.map((sc) => [echapperRapport(dateLisible(sc.d)), echapperRapport(nomCompartiment(sc.comp)), echapperRapport(sc.club || "—"),
+      echapperRapport(sc.fait || "—") + (sc.retenir ? `<br><small>À retenir : ${echapperRapport(sc.retenir)}</small>` : ""),
+      sc.donnees.length ? sc.donnees.map((x) => `${echapperRapport(x.nom)} <strong>${echapperRapport(texteValeurSeance(x))}</strong>`).join("<br>") : "—"]));
   if (matchs.length) corps += `<h2>Matchs</h2><ul class="rapport-liste">${matchs.map((m) => `<li>${echapperRapport(texteMatchRapport(m))}</li>`).join("")}</ul>`;
   corps += `<h2>Préparation physique</h2>` + tableRapport(["Date", "Séance", "RPE", "Durée", "Volume"],
     seances.map((s) => { const p = planDe(s.cle); return [echapperRapport(dateLisible(s.d)), p ? `Sem. ${p.sem} · séance ${p.seance}${prescAdaptee(s) ? " <small>(adaptée)</small>" : ""}` : "Séance libre", (s.rpe === null || s.rpe === undefined ? "—" : `<span class="rap-rpe rap-rpe-${zoneRpe(s.rpe)}">${s.rpe}</span>`), s.duree ? `${s.duree} min` : "—", tonnageSeance(s) ? `${Math.round(tonnageSeance(s))} kg` : "—"]; }));   // prepa.js

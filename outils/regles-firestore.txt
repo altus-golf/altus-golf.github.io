@@ -11,7 +11,7 @@ rules_version = '2';
 // ⚠ Ce fichier est public : avant de coller, remplacer ADRESSE_COACH_1, 2…
 //   par les adresses Gmail des coachs (ne pas les écrire ici). Les reprendre dans les règles
 //   actuellement publiées (fonction estCoach) : ce sont les mêmes.
-// Version complète au 29/12/2026 (V2, étapes 1 à 7) : prive, suivi, saison, videos compris.
+// Version complète au 29/12/2026 (V2, étapes 1 à 9) : prive, suivi, saison, videos, seances compris.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -128,6 +128,21 @@ service cloud.firestore {
         }
         allow read: if estCoach() || (connecte() && uid == request.auth.uid && groupeExiste(code));
         allow create, update: if estCoach() && groupeExiste(code) && videosValides();
+        allow delete: if estCoach();
+      }
+
+      // 🎯 Séances avec le coach (29/12/2026, V2 étape 9) : écrites SEULEMENT par les coachs ;
+      // chaque joueur ne lit que les siennes (date, compartiment, ce qui a été fait, chiffres Trackman).
+      match /seances/{uid} {
+        function seancesValides() {
+          let d = request.resource.data;
+          return d.keys().hasOnly(['uid', 'prenom', 'maj', 'seances'])
+            && d.uid == uid
+            && d.prenom is string && d.prenom.size() <= 30
+            && d.seances is list && d.seances.size() <= 300;
+        }
+        allow read: if estCoach() || (connecte() && uid == request.auth.uid && groupeExiste(code));
+        allow create, update: if estCoach() && groupeExiste(code) && seancesValides();
         allow delete: if estCoach();
       }
 

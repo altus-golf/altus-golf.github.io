@@ -284,6 +284,7 @@ async function chargerGroupe() {
   // ☀️ Forme du matin : récupère les réponses en ligne / renvoie celle restée sur le téléphone (forme.js)
   if (donnees && moi() && vue !== "coach") await synchroFormeAuChargement();
   if (donnees && moi() && vue !== "coach") chargerMesVideos();   // videos.js : nouvelles vidéos du coach
+  if (donnees && moi() && vue !== "coach") chargerMesSeancesCoach();   // seances.js : séances notées par le coach
   // 🏋️ Prépa : séances et 1RM en ligne ⇄ téléphone (prepa.js)
   if (donnees && moi() && vue !== "coach") await synchroPrepaAuChargement();
   // Technique faite mais pas encore reçue par le coach : on la renvoie (exos-altus.js)
@@ -828,6 +829,7 @@ function vueMoi() {
   return `<p class="semaine-info">${exosDeLaSemaine()} exo${exosDeLaSemaine() > 1 ? "s" : ""} joué${exosDeLaSemaine() > 1 ? "s" : ""} cette semaine</p>
     ${blocsMoiForme()}
     ${(() => { const b = moi() ? blocCompetitionsJoueur(moi().prenom) : ""; return b ? `<section class="bloc pr-bloc"><h2 class="bloc-titre">🏆 Mes compétitions</h2>${b}</section>` : ""; })()}
+    ${blocMesSeancesCoach()}
     ${blocMonCarnet()}
     ${blocRecords(hist, "⭐ Mes records")}
     ${blocLaddersListe(mesLadders(), "🪜 Mes Ladders")}
@@ -1004,9 +1006,10 @@ function vueCoachJoueur() {
           (bloc || `<p class="petit">Aucun résultat saisi pour ${echapper(j.prenom)}.</p>`)
           + `<button type="button" class="bouton" data-a="coach-onglet" data-onglet="c-competitions">Saisir dans Groupe › Compétitions</button>`);
       })()
+      + resumeSeancesJoueur(j)   // seances.js (Version 2, étape 9)
       + resumeSportEtudes(j),   // joueurs.js : objectifs, assiduité, bulletin (Version 2, étape 7)
     jour: () => sectionCarnetJoueur(j),
-    golf: () => sectionFiche("jeu", "⛳ Petit jeu, putting et Test Center", `${Object.values(j.exos).reduce((t, e) => t + e.n, 0)} scores cette année`, blocTableauJoueur(j) + blocDistances(j) + blocRecords(j.hist, `📈 Progrès de ${echapper(j.prenom)}`, { coach: true })) + sectionLaddersJoueur(j) + sectionDetailTCJoueur(j) + sectionMatchsJoueur(j),
+    golf: () => sectionSeancesJoueur(j) + sectionFiche("jeu", "⛳ Petit jeu, putting et Test Center", `${Object.values(j.exos).reduce((t, e) => t + e.n, 0)} scores cette année`, blocTableauJoueur(j) + blocDistances(j) + blocRecords(j.hist, `📈 Progrès de ${echapper(j.prenom)}`, { coach: true })) + sectionLaddersJoueur(j) + sectionDetailTCJoueur(j) + sectionMatchsJoueur(j),
     forme: () => sectionFormeJoueur(j),
     physique: () => sectionPrepaJoueur(j) + sectionMesuresJoueur(j),
     sport: () => sectionSportEtudesJoueur(j),   // joueurs.js
