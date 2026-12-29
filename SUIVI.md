@@ -270,7 +270,7 @@
 - 🩺 Suivi santé : quand un joueur signale une gêne ou un problème (OSTRC-H2), le coach note le suivi (statut + note) dans la fiche › Charge et forme ; « 🩺 À suivre » dans la grille Équipe et bloc « Santé à suivre ». Rangé dans le document coach `prive` (jamais visible des joueurs).
 - Cycles : prévus à l'étape 6 (nouvelle règle Firestore à recoller).
 
-## 29/12/2026 — Version 2, étape 6 (v103, branche `etape6`, PAS encore publiée)
+## 29/12/2026 — Version 2, étape 6 (v103, PR #27, publiée)
 - 📊 Groupe › 🗓️ Saison : frise de la saison (cycles construits, emplacements à construire, compétitions du calendrier), construire / modifier / supprimer un cycle (dates, objectif, priorités, charge prévue par semaine, tests ; « Partir du cycle précédent »), charge prévue et réalisée (médiane des joueurs), semaine en cours ; ligne du cycle en cours sur 👥 Équipe.
 - ⚠ Nouveau bloc « saison » des règles Firestore à recoller (coachs seulement).
 
