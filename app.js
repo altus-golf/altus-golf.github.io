@@ -283,6 +283,7 @@ async function chargerGroupe() {
   }
   // ☀️ Forme du matin : récupère les réponses en ligne / renvoie celle restée sur le téléphone (forme.js)
   if (donnees && moi() && vue !== "coach") await synchroFormeAuChargement();
+  if (donnees && moi() && vue !== "coach") chargerMesVideos();   // videos.js : nouvelles vidéos du coach
   // 🏋️ Prépa : séances et 1RM en ligne ⇄ téléphone (prepa.js)
   if (donnees && moi() && vue !== "coach") await synchroPrepaAuChargement();
   // Technique faite mais pas encore reçue par le coach : on la renvoie (exos-altus.js)
@@ -861,7 +862,7 @@ function vueCoach() {
   html += sousOngletsCoach();   // coach.js : rubriques de l'entrée choisie
   const vuesCoach = { "c-aujourdhui": vueCoachAujourdhui, "c-semaine": vueCoachSemaine, "c-equipe": vueCoachEquipe, "c-classements": vueCoachClassements,
     "c-pelz": vueCoachPelz, "c-distances": vueCoachDistances, "c-verifier": vueCoachVerifier,
-    "c-forme": vueCoachForme, "c-prepa": vueCoachPrepa, "c-calendrier": vueCoachCalendrier, "c-competitions": vueCoachCompetitions, "c-sport": vueCoachSportEtudes, "c-saison": vueCoachSaison, "c-seuils": vueCoachSeuils, "c-matchs": vueCoachMatchs };   // forme.js / prepa.js / calendrier.js / match.js
+    "c-forme": vueCoachForme, "c-prepa": vueCoachPrepa, "c-calendrier": vueCoachCalendrier, "c-competitions": vueCoachCompetitions, "c-sport": vueCoachSportEtudes, "c-videos": vueCoachVideos, "c-saison": vueCoachSaison, "c-seuils": vueCoachSeuils, "c-matchs": vueCoachMatchs };   // forme.js / prepa.js / calendrier.js / match.js
   if (vuesCoach[ongletCoach]) return html + vuesCoach[ongletCoach]();
   if (ongletCoach === "c-gestion") return html + vueCoachGestion();
   return html + vueCoachJoueur();
@@ -1062,11 +1063,12 @@ function vueCoachJoueur() {
 const THEMES_JOUEURS = { clara: "rose-renard", stan: "noir-orange" };
 const EMOJI_THEME = { "rose-renard": " 🦊" };
 
-const ONGLETS = [["seance", "🎯 Séance"], ["matchs", "⚔️ Matchs"], ["moi", "📈 Moi"], ["classements", "🏆 Classements"], ["exos", "📚 Exos"], ["prepa", "🏋️ Prépa"]];
+const ONGLETS = [["seance", "🎯 Séance"], ["matchs", "⚔️ Matchs"], ["moi", "📈 Moi"], ["classements", "🏆 Classements"], ["exos", "📚 Exos"], ["prepa", "🏋️ Prépa"], ["videos", "🎬 Vidéos"]];
 
 // Icônes fines des onglets (visuel ALTUS, 21/11/2026) : dessins SVG 24 × 24, trait 1,8 px (style.css),
 // à la place des emojis ; joueurs (ONGLETS) et coachs (ONGLETS_COACH, coach.js) + Retour.
 const ICONES_ONGLETS = {
+  videos: '<rect x="3.5" y="6" width="12.5" height="12" rx="2"/><path d="M16 10.5l4.5-2.5v8l-4.5-2.5"/>',
   seance: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="0.8"/>',
   matchs: '<path d="M5 4l12.5 12.5M19 4L6.5 16.5M14.5 19.5l5-5M9.5 19.5l-5-5"/>',
   moi: '<path d="M4 4v16h16"/><path d="M7.5 15l3.5-4 3 2.5 5-6"/>',
@@ -1121,7 +1123,7 @@ function afficherVue() {
   document.getElementById("bandeau-demo").hidden = !modeDemo();
   document.getElementById("bandeau-stockage").hidden = !stockageBloque;
   document.getElementById("onglets").innerHTML = m && !enCoach
-    ? ONGLETS.map(([id, nom]) => `<button type="button" class="onglet ${vue === id ? "actif" : ""}" data-a="vue" data-vue="${id}" aria-pressed="${vue === id}">${contenuOnglet(id, nom)}</button>`).join("")
+    ? ONGLETS.map(([id, nom]) => `<button type="button" class="onglet ${vue === id ? "actif" : ""} ${id === "videos" && nouvellesVideos() ? "onglet-nouveau" : ""}" data-a="vue" data-vue="${id}" aria-pressed="${vue === id}">${contenuOnglet(id, nom)}</button>`).join("")
     : enCoach ? (coachConnecte() ? ongletsCoach() : `<button type="button" class="onglet" data-a="vue" data-vue="seance">${contenuOnglet("retour", "← Retour")}</button>`) : "";   // coach.js
   document.getElementById("onglets").classList.toggle("onglets-coach", enCoach && coachConnecte());
   // Version ordinateur (style.css, écrans ≥ 1100 px) : la mise en page dépend de la vue affichée
@@ -1144,7 +1146,7 @@ function afficherVue() {
   else if (!utilisateurGoogle()) contenu.innerHTML = vueConnexion();
   else if (enCoach) contenu.innerHTML = vueCoach();
   else if (!m) contenu.innerHTML = vueAccueil();
-  else contenu.innerHTML = { seance: vueSeance, classements: vueClassements, matchs: vueMatchs, moi: vueMoi, exos: vueExos, prepa: vuePrepa }[vue]();
+  else contenu.innerHTML = { seance: vueSeance, classements: vueClassements, matchs: vueMatchs, moi: vueMoi, exos: vueExos, prepa: vuePrepa, videos: vueVideos }[vue]();   // videos.js
   // Coach sur téléphone : la barre des rubriques défile jusqu'à la rubrique choisie (sinon elle reste cachée à droite)
   const rubrique = contenu.querySelector(".sous-onglets .actif");
   if (rubrique) {
@@ -1425,6 +1427,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (a.startsWith("forme-")) actionForme(a, bouton);   // forme.js
     if (a.startsWith("prepa-")) actionPrepa(a, bouton);   // prepa.js
     if (a.startsWith("cal-")) actionCalendrier(a, bouton);   // calendrier.js
+    if (a.startsWith("vid-")) actionVideos(a, bouton);   // videos.js
     if (a.startsWith("rap-")) actionRapports(a);   // rapports.js
     if (a === "choisir-prenom") { prenomChoisi = bouton.dataset.prenom; messageAccueil = ""; afficherVue(); window.scrollTo(0, 0); }
     if (a === "confirmer-prenom" && prenomChoisi && !entreeEnCours) { messageAccueil = ""; entrerAvecPrenom(prenomChoisi); }

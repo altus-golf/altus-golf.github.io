@@ -279,3 +279,7 @@
 - Bulletin mensuel aux parents en PDF : savoir-être et vie collective, golf en autonomie (exercices / 60, heures individuelles), forme (questionnaires remplis), technique, préparation physique, encart des coachs avec indicateurs suivis.
 - Règles Firestore : fichier complet (prive, suivi, saison, videos) à transmettre au responsable Firebase (le coach n'a pas accès à la console).
 
+## 29/12/2026 — Version 2, étape 8 (v105, branche `etape8`, PAS encore publiée)
+- 🎬 Vidéos rebranchées (videos.js du 24/11/2026) : onglet 🎬 Vidéos du joueur (ses vidéos seulement, lecteur dans l'appli, « Nouveau » et point sur l'onglet) et 📊 Groupe › 🎬 Vidéos pour les coachs. Règle « videos » déjà dans le fichier complet des règles envoyé au responsable Firebase.
+- Guide coach mis à jour sur le site réel (connexion, Équipe, fiche en 8 onglets, Groupe, Réglages, rapports, routines, ce que voit le joueur).
+
