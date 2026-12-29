@@ -284,7 +284,7 @@
 - Guide coach mis à jour sur le site réel (connexion, Équipe, fiche en 8 onglets, Groupe, Réglages, rapports, routines, ce que voit le joueur).
 
 
-## 29/12/2026 — Version 2, étape 9 (v106, branche `etape9`, PAS encore publiée)
+## 29/12/2026 — Version 2, étape 9 (v106, PR #30, publiée)
 - 🗓️ Saison : charge du groupe retirée (choix du coach, comme le 23/11) : le graphique ne montre plus que la charge PRÉVUE du cycle (chiffre au-dessus de chaque barre, semaine en cours en corail) ; la charge réelle se regarde joueur par joueur.
 - 🎯 Séances avec le coach (seances.js) : dans la fiche du joueur › Golf, « ➕ Nouvelle séance » = date, compartiment (grand jeu / petit jeu / putting), club ou situation, ce qui a été fait, à retenir, chiffres Trackman choisis dans une liste (vitesse de club, chemin, face to path, carry…) ou ajoutés à la main ; « Mêmes chiffres que la dernière séance » ; modifier / effacer ; évolution de chaque chiffre (même club) avec une petite courbe. Dernière séance dans le Résumé.
 - Le joueur voit ses séances dans 📈 Moi (« Mes séances avec le coach »), en lecture seule.
