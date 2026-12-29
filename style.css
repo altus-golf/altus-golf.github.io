@@ -1728,8 +1728,8 @@ nav.onglets-fiche, nav.filtres { max-width: none; margin-left: 0; margin-right: 
 .leg-cycle { background: var(--accent); }
 .leg-libre { border: 2px dashed #B8BFCC; box-sizing: border-box; }
 .leg-compet { width: 10px !important; height: 10px !important; border-radius: 0 !important; background: var(--corail); transform: rotate(45deg); }
-.leg-prevue { height: 0 !important; border-top: 2px solid var(--corail); border-radius: 0 !important; }
-.ligne-prevue { stroke: var(--corail); stroke-width: 3; stroke-linecap: round; }
+.barre-en-cours { fill: var(--corail); }
+.leg-en-cours { background: var(--corail) !important; }
 .graphique-cycle { max-width: 720px; }
 .cycle-semaines { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; margin-bottom: 6px; }
 .cycle-semaines label { display: flex; flex-direction: column; gap: 3px; font-size: 0.8rem; color: var(--texte-doux); }
@@ -1778,3 +1778,40 @@ nav.onglets-fiche, nav.filtres { max-width: none; margin-left: 0; margin-right: 
 @media (max-width: 1099.98px) {
   .bandeau-haut .onglets.onglets-altus:not(.onglets-coach) .onglet:nth-child(n) { flex: 1 1 0; min-width: 0; padding-left: 0; padding-right: 0; }
 }
+
+/* ===== Version 2, étape 9 (29/12/2026) : 🎯 séances avec le coach (seances.js) ===== */
+.liste-seances-coach { display: grid; gap: 10px; margin: 10px 0; }
+@media (min-width: 1100px) { .liste-seances-coach { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); } }
+.carte-seance-coach { border: 1px solid var(--bord); border-radius: 14px; background: var(--champ); padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.seance-coach-tete { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.seance-coach-fait, .seance-coach-retenir { margin: 0; white-space: pre-line; }
+.seance-coach-retenir { color: var(--texte-doux); }
+.seance-coach-donnees { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.seance-coach-donnees li { display: flex; flex-direction: column; border: 1px solid var(--bord); border-radius: 10px; padding: 4px 10px; background: var(--carte); min-width: 0; }
+.seance-coach-donnees li span { font-size: 0.78rem; color: var(--texte-doux); }
+.seance-coach-donnees li strong { font-family: var(--police-titres); font-size: 1.05rem; }
+.bloc-seance-coach label { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; font-weight: 600; }
+.bloc-seance-coach textarea, .bloc-seance-coach input[type="text"], .bloc-seance-coach input[type="date"] { width: 100%; box-sizing: border-box; }
+.champs-seance-coach { display: grid; gap: 0 12px; }
+@media (min-width: 700px) { .champs-seance-coach { grid-template-columns: 200px 1fr; } }
+.etiquette-champ { margin: 12px 0 4px; font-weight: 600; }
+.groupes-trackman { display: grid; gap: 6px; margin: 6px 0 10px; }
+.groupes-trackman small { color: var(--texte-doux); text-transform: uppercase; letter-spacing: 0.04em; font-size: 0.72rem; }
+.groupes-trackman .filtres { margin: 2px 0 0; }
+.lignes-donnees { display: grid; gap: 6px; margin: 6px 0; }
+.ligne-donnee { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(70px, 1fr) auto auto; gap: 8px; align-items: center; }
+.ligne-donnee .nom-donnee { font-weight: 600; }
+.ligne-donnee .unite-donnee { color: var(--texte-doux); min-width: 3ch; }
+.ligne-donnee input.unite-libre { width: 7ch; }
+.chiffres-seances { margin-top: 12px; }
+.liste-chiffres-seances { display: grid; gap: 8px; }
+.chiffre-suivi { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 150px; gap: 4px 12px; align-items: center; border: 1px solid var(--bord); border-radius: 12px; padding: 8px 12px; background: var(--champ); }
+.chiffre-suivi small { display: block; color: var(--texte-doux); font-size: 0.8rem; }
+.cs-courbe .pr-courbe { width: 100%; height: 40px; display: block; }
+@media (max-width: 699.98px) { .chiffre-suivi { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .cs-courbe { grid-column: 1 / -1; } }
+.bloc-seance-coach textarea { font-family: inherit; font-size: 1rem; }
+.ligne-donnee { max-width: 560px; }
+.groupes-trackman .filtre.actif small { color: inherit; opacity: 0.8; }
+.cs-courbe { color: var(--texte); }
+.cs-dernier { fill: currentColor; }
+.cs-courbe .pr-ligne { stroke: var(--texte-doux); }

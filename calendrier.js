@@ -463,11 +463,11 @@ function blocCompetitionsJoueur(prenom) {
    (pas de planification par groupe, choix du coach du 18/12/2026).
    En ligne : groupes/ALTUS/saison/<saison> {maj, cycles: [{id, nom, debut, fin, objectif,
    priorites, charges, tests}]} — COACHS SEULEMENT (règle « saison » à recoller).
-   Charge réalisée = médiane des charges de la semaine des joueurs qui ont répondu au moins
-   CYCLE_MIN_REPONSES jours (forme.js), comparée à la charge prévue : repère, pas de couleur d'alerte. */
+   Charge : seulement la charge PRÉVUE du cycle (pas de charge réalisée du groupe : les UA sont propres
+   à chaque joueur, choix du coach du 23/11/2026, confirmé le 29/12/2026). La charge réelle se regarde
+   joueur par joueur (fiche › Charge et forme). */
 const MAX_CYCLES = 12;
 const MAX_SEMAINES_CYCLE = 26;
-const CYCLE_MIN_REPONSES = 4;
 const PRIORITES_CYCLE = [["grand-jeu", "Grand jeu"], ["petit-jeu", "Petit jeu"], ["putting", "Putting"], ["physique", "Physique"], ["mental", "Mental"]];
 const TESTS_CYCLE = [["pelz", "Pelz"], ["test-center", "Test Center"], ["mesures", "Mesures des 3 mois"], ["1rm", "1RM"]];
 // Saison = 12 mois à partir de DEBUT_SAISON (classeur.js, à changer à chaque saison)
@@ -527,19 +527,6 @@ function semainesDuCycle(c) {
   return l;
 }
 const cycleDuJour = (d = dateEnTexte(new Date())) => ((cyclesCoach && cyclesCoach.cycles) || []).find((c) => c.debut <= d && d <= c.fin) || null;
-const medianeDe = (l) => { if (!l.length) return null; const s = [...l].sort((a, b) => a - b); const m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
-// Charge réalisée de la semaine (lundi) : médiane des joueurs qui ont répondu au moins CYCLE_MIN_REPONSES jours
-function chargeRealiseeGroupe(lundi) {
-  if (!formesCoach || formesCoach.erreur) return null;
-  const dimanche = dateEnTexte(ajouterJours(texteEnDate(lundi), 6));
-  if (lundi > dateEnTexte(ajouterJours(new Date(), -1))) return null;
-  const totaux = joueursForme().map((j) => {
-    const jours = joursCharge(formeDe(j).reponses, lundi).filter((x) => x.d <= dimanche && x.rep);   // forme.js
-    return jours.length >= CYCLE_MIN_REPONSES ? jours.reduce((t, x) => t + x.golf + x.prepa, 0) : null;
-  }).filter((v) => v !== null);
-  return totaux.length ? { mediane: Math.round(medianeDe(totaux)), n: totaux.length } : null;
-}
-
 // La frise de la saison (12 mois)
 function friseSaison(cycles) {
   const debut = texteEnDate(DEBUT_SAISON), fin = texteEnDate(FIN_SAISON());
@@ -572,26 +559,26 @@ function friseSaison(cycles) {
   <div class="frise-legende"><span><i class="leg-cycle"></i>Cycle construit</span><span><i class="leg-libre"></i>Cycle à construire</span><span><i class="leg-compet"></i>Compétition du calendrier</span></div>`;
 }
 
-// Graphique : charge réalisée (barres marine, médiane des joueurs) et prévue (trait corail) par semaine
-function graphiquePrevuRealise(c) {
-  const sem = semainesDuCycle(c);
-  const points = sem.map((lundi, i) => ({ lundi, prevue: c.charges[i] ?? null, realisee: chargeRealiseeGroupe(lundi) }));
-  const maxi = Math.max(1, ...points.map((p) => Math.max(p.prevue || 0, p.realisee ? p.realisee.mediane : 0))) * 1.15;
+// Graphique : charge PRÉVUE du cycle, semaine par semaine (la semaine en cours en corail)
+function graphiquePrevue(c) {
+  const lundiAuj = lundiDe();
+  const points = semainesDuCycle(c).map((lundi, i) => ({ lundi, prevue: c.charges[i] ?? null }));
+  if (!points.some((p) => p.prevue !== null)) return `<p class="petit">Aucune charge prévue dans ce cycle. Touche le cycle sur la frise pour noter la charge prévue semaine par semaine (facultatif).</p>`;
+  const maxi = Math.max(1, ...points.map((p) => p.prevue || 0)) * 1.15;
   const L = 640, H = 200, BAS = 26, pas = L / points.length;
   const y = (v) => H - BAS - (H - BAS - 8) * v / maxi;
-  let svg = points.map((p, i) => {
+  const svg = points.map((p, i) => {
     const x = i * pas + pas * 0.2, l = pas * 0.6;
-    const titre = `Semaine du ${dateLisible(p.lundi)} : ${p.realisee ? `${nombreUA(p.realisee.mediane)} UA réalisés (médiane de ${p.realisee.n} joueurs)` : "pas encore de réalisé"}${p.prevue !== null ? ` · ${nombreUA(p.prevue)} UA prévus` : ""}`;
-    return `${p.realisee ? `<rect x="${x}" y="${y(p.realisee.mediane)}" width="${l}" height="${H - BAS - y(p.realisee.mediane)}" rx="4" class="moi-barre"><title>${echapper(titre)}</title></rect>`
+    const titre = `Semaine ${i + 1} (du ${dateLisible(p.lundi)}) : ${p.prevue !== null ? `${nombreUA(p.prevue)} UA prévus` : "pas de charge prévue"}`;
+    return `${p.prevue !== null ? `<rect x="${x}" y="${y(p.prevue)}" width="${l}" height="${H - BAS - y(p.prevue)}" rx="4" class="${p.lundi === lundiAuj ? "barre-en-cours" : "moi-barre"}"><title>${echapper(titre)}</title></rect>`
       : `<rect x="${x}" y="${H - BAS - 2}" width="${l}" height="2" class="ch-vide"><title>${echapper(titre)}</title></rect>`}
-      ${p.prevue !== null ? `<line x1="${i * pas + 4}" x2="${(i + 1) * pas - 4}" y1="${y(p.prevue)}" y2="${y(p.prevue)}" class="ligne-prevue"><title>${echapper(titre)}</title></line>` : ""}
+      ${p.prevue !== null && points.length <= 12 ? `<text x="${i * pas + pas / 2}" y="${y(p.prevue) - 5}" text-anchor="middle" class="ch-axe">${nombreUA(p.prevue)}</text>` : ""}
       <text x="${i * pas + pas / 2}" y="${H - 8}" text-anchor="middle" class="ch-axe">S${i + 1}</text>`;
   }).join("");
-  const derniere = [...points].reverse().find((p) => p.realisee && p.prevue);
-  const phrase = derniere ? `Semaine du ${dateLisible(derniere.lundi)} : <strong>${nombreUA(derniere.realisee.mediane)} UA réalisés pour ${nombreUA(derniere.prevue)} prévus (${derniere.realisee.mediane >= derniere.prevue ? "+" : "−"} ${Math.abs(Math.round((derniere.realisee.mediane - derniere.prevue) / derniere.prevue * 100))} %)</strong>.` : "Pas encore de semaine à comparer.";
-  return `<div class="frise-legende"><span><i class="leg-cycle"></i>Réalisée (médiane des joueurs)</span><span><i class="leg-prevue"></i>Prévue dans le cycle</span></div>
-    <svg class="graphique-moi graphique-cycle" viewBox="0 0 ${L} ${H}" role="img" aria-label="Charge prévue et réalisée par semaine">${svg}</svg>
-    <p class="petit">${phrase} Réalisée = médiane des joueurs qui ont rempli au moins ${CYCLE_MIN_REPONSES} questionnaires dans la semaine (minutes × RPE, golf + prépa).</p>`;
+  const enCours = points.find((p) => p.lundi === lundiAuj);
+  return `<div class="frise-legende"><span><i class="leg-cycle"></i>Charge prévue</span>${enCours ? `<span><i class="leg-en-cours"></i>Semaine en cours</span>` : ""}</div>
+    <svg class="graphique-moi graphique-cycle" viewBox="0 0 ${L} ${H}" role="img" aria-label="Charge prévue par semaine">${svg}</svg>
+    <p class="petit">Charge prévue en UA (minutes × RPE). La charge réelle se regarde joueur par joueur : fiche du joueur › Charge et forme.</p>`;
 }
 
 // Carte « Semaine en cours »
@@ -661,7 +648,6 @@ function formulaireCycle(cycles) {
 
 function vueCoachSaison() {
   if (!cyclesCoach) { Promise.resolve().then(chargerCycles); return `<p class="petit">⏳ Lecture de la saison…</p>`; }
-  if (!formesCoach) Promise.resolve().then(chargerFormesCoach);   // forme.js (charge réalisée)
   if (cyclesCoach.erreur) return `<section class="bloc pr-bloc"><h2 class="bloc-titre">🗓️ Saison ${nomSaison()}</h2>
     <p class="erreur">La saison n'a pas pu être lue : colle d'abord le bloc « saison » des règles Firestore (outils/regles-firestore.txt) dans la console Firebase.</p></section>`;
   const cycles = cyclesCoach.cycles;
@@ -676,8 +662,8 @@ function vueCoachSaison() {
     ${brouillonCycle ? formulaireCycle(cycles) : ""}
     ${messageCycle && !brouillonCycle ? `<p class="bloc-info">${echapper(messageCycle)}</p>` : ""}
     <div class="colonnes-saison">
-      ${cycleGraphe ? `<section class="bloc pr-bloc"><h2 class="bloc-titre">Charge prévue et réalisée · ${echapper(cycleGraphe.nom)}</h2>
-        ${formesCoach ? (formesCoach.erreur ? `<p class="petit">Questionnaires de forme illisibles.</p>` : graphiquePrevuRealise(cycleGraphe)) : `<p class="petit">⏳ Lecture des questionnaires…</p>`}</section>` : ""}
+      ${cycleGraphe ? `<section class="bloc pr-bloc"><h2 class="bloc-titre">Charge prévue · ${echapper(cycleGraphe.nom)}</h2>
+        ${graphiquePrevue(cycleGraphe)}</section>` : ""}
       ${blocSemaineEnCours(cycles)}
     </div>`;
 }
