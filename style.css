@@ -1815,3 +1815,7 @@ nav.onglets-fiche, nav.filtres { max-width: none; margin-left: 0; margin-right: 
 .cs-courbe { color: var(--texte); }
 .cs-dernier { fill: currentColor; }
 .cs-courbe .pr-ligne { stroke: var(--texte-doux); }
+
+/* ===== 30/12/2026 : ⛔ supprimer définitivement un profil (joueurs.js) ===== */
+.bloc-suppression { border-color: var(--rouge-texte, #B42318); }
+.bloc-suppression .bloc-titre { color: var(--rouge-texte, #B42318); }
