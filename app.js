@@ -254,6 +254,8 @@ async function chargerGroupe() {
   // Coach : sauvegardes relues à la demande après chaque rechargement (Ladders, détail des Test Center Fix)
   laddersCoach = {}; sauvegardesFicheCoach = {}; detailsTCGroupe = undefined;   // app.js / coach.js
   if (donnees) groupeDonnees = donnees;
+  // Profil supprimé définitivement par un coach : on vide ce téléphone AVANT de publier quoi que ce soit
+  if (donnees && moi() && vue !== "coach" && appliquerSuppressionCoach()) return;
   // À CHAQUE chargement (pas seulement le premier, 20/11/2026) : on récupère ce qui est en ligne
   // (ce qu'un autre appareil a joué entre-temps), puis on publie si quelque chose a changé.
   if (donnees && moi() && vue !== "coach") {
@@ -471,6 +473,26 @@ function appliquerPrenomCoach() {
   return true;
 }
 
+// Côté joueur : profil supprimé définitivement par un coach (consignes.supprime, 30/12/2026, joueurs.js).
+// UNE fois par suppression : tout ce qui est sur ce téléphone est vidé, puis retour à l'accueil (page rechargée).
+function appliquerSuppressionCoach() {
+  const s = mesConsignes().supprime;
+  if (!s || s === lireStockage("suppressionAppliquee", 0)) return false;
+  ecrireStockage("scores", {}, PREFIXE_SCORES);
+  ["effaces", "effacesCoach", "techniques", "consignesEnAttente"].forEach((k) => ecrireStockage(k, [], PREFIXE_SCORES));
+  ["pelzEnCours", "ladders", "ladderEnCours", "detailsTC", "ladderChoix"].forEach((k) => ecrireStockage(k, null, PREFIXE_SCORES));
+  Object.values(EXOS_POINTS).forEach((c) => {
+    ecrireStockage(c.cleTours, [], PREFIXE_SCORES);
+    if (c.cleEnCours) ecrireStockage(c.cleEnCours, null, PREFIXE_SCORES);
+  });
+  ["forme", "prepa", "mesures", "videos", "videosVues", "seancesCoach", "tpi", "prenomCoachApplique"].forEach((k) => ecrireStockage(k, null));
+  ecrireStockage("suppressionAppliquee", s);
+  ecrireStockage("profilSupprime", true);
+  ecrireStockage("moi", null);
+  location.reload();
+  return true;
+}
+
 // Côté joueur : applique les effacements demandés par un coach (consignes.aEffacer).
 // Chaque demande n'est appliquée qu'une fois (sa « cle » est gardée dans effacesCoach).
 // Renvoie true si des scores ont été effacés.
@@ -649,6 +671,8 @@ async function entrerAvecPrenom(prenom) {
 function vueAccueil() {
   const u = utilisateurGoogle();
   const prenomGoogle = u && u.displayName ? u.displayName.split(" ")[0] : "";
+  // Profil supprimé par un coach (appliquerSuppressionCoach) : on le dit une fois
+  if (lireStockage("profilSupprime", false)) { ecrireStockage("profilSupprime", null); messageAccueil = "Ton profil a été supprimé par un coach : tes anciens scores ont été effacés. Choisis ton prénom pour repartir de zéro."; }
   const erreur = messageAccueil ? `<p class="erreur">${echapper(messageAccueil)}</p>` : "";
   if (prenomsAccueil === null) {
     chargerPrenomsAccueil();
@@ -1043,8 +1067,8 @@ function vueCoachJoueur() {
     corrections: () => sectionFiche("corrections", "✏️ Ajouter un score, renommer, retirer", "", blocAjouterScore(j) + blocRenommer(j, joueurs) + `
     <section class="bloc pr-bloc">
       <button type="button" class="bouton danger pleine-largeur" data-a="coach-supprimer">🗑 Retirer ${echapper(j.prenom)}${j.source === "classeur" ? " 📄" : ""} du groupe</button>
-      <p class="petit">Efface ses scores du groupe (pas ceux de son téléphone). S'il utilise encore le site, il réapparaîtra dès qu'il jouera un exo.</p>
-    </section>`),
+      <p class="petit">Efface ses scores du groupe (pas ceux de son téléphone). S'il utilise encore le site, il réapparaîtra dès qu'il jouera un exo. Pour tout effacer pour de bon : « Supprimer définitivement » ci-dessous.</p>
+    </section>` + blocSupprimerDefinitif(j)),   // joueurs.js
   };
   if (!panneaux[ongletFiche]) ongletFiche = "resume";
   html += `<div class="fiche-joueur"><div class="fiche-nav">
@@ -1343,6 +1367,18 @@ async function actionCoach(a, bouton) {
     if (!j || !(await demanderConfirmation(`Retirer ${j.prenom}${j.source === "classeur" ? " (historique importé)" : ""} du groupe ?${contenu}`, "Oui, retirer"))) return;
     messageCoach = await supprimerJoueur(j.uid);
     joueurCoach = null;
+    return chargerGroupe();
+  }
+  if (a === "coach-supprimer-definitif") {   // joueurs.js (30/12/2026)
+    const j = groupeDonnees.bilans.find((b) => b.uid === joueurCoach);
+    if (!j) return;
+    const tape = ((document.getElementById("confirmer-suppression") || {}).value || "").trim();
+    if (slugPrenom(tape) !== slugPrenom(j.prenom)) { await afficherMessage(`Écris « ${j.prenom} » dans la case pour confirmer la suppression.`); return; }
+    if (!(await demanderConfirmation(`Supprimer définitivement ${j.prenom} ? Tout son historique sera effacé et ne pourra pas être récupéré.`, "Oui, tout supprimer"))) return;
+    const note = await supprimerProfilDefinitif(j);
+    const refuse = note.startsWith("Suppression refusée");
+    messageCoach = refuse ? note : `${j.prenom} a été supprimé définitivement.${note ? " " + note : ""}`;
+    if (!refuse) { joueurCoach = null; listeJoueursCoach = true; }
     return chargerGroupe();
   }
   if (a.startsWith("coach-defi-")) {

@@ -797,3 +797,66 @@ function resumeSportEtudes(j) {
     `<div class="lignes-cle">${lignes.map(([a, b]) => `<div><strong>${echapper(a)}</strong><span>${echapper(b)}</span></div>`).join("")}</div>
     <button type="button" class="bouton" data-a="fiche-onglet" data-o="sport">Ouvrir Sport-études</button>`);
 }
+
+
+/* ---------- ⛔ Supprimer définitivement un profil (30/12/2026, demande du coach : « même si ça perd l'historique ») ----------
+   Efface TOUT ce qui concerne le joueur : bilan (et l'historique du classeur qu'il avait repris), sauvegarde
+   complète, consignes, forme et santé, prépa, mesures, séances avec le coach, vidéos (documents à son compte ET
+   « classeur-<prénom> »), suivi sport-études et ses infos réservées aux coachs (groupe, nom, suivi santé).
+   Les matchs déjà entrés restent : ils comptent aussi pour ses adversaires.
+   Compte Google : un marqueur { supprime: heure } est laissé dans ses consignes ; à sa prochaine ouverture, son
+   téléphone se vide (appliquerSuppressionCoach, app.js) et il revient à l'accueil : il repart de zéro.
+   « Retirer du groupe » (supprimerJoueur, base.js) existe toujours : lui garde la sauvegarde du joueur. */
+const COLLECTIONS_PROFIL = ["bilans", "sauvegardes", "forme", "prepa", "mesures", "seances", "videos", "consignes"];
+async function supprimerProfilDefinitif(j) {
+  const slug = slugPrenom(j.prenom);
+  const compte = j.source !== "classeur" ? j.uid : null;
+  // Un autre joueur avec le même prénom (ex. deux « Hugo ») : on ne touche pas à ce qui est rangé par prénom
+  // (suivi, infos réservées aux coachs, documents « classeur-<prénom> »), qui pourrait être le sien
+  const homonyme = groupeDonnees.bilans.some((b) => b.uid !== j.uid && b.uid !== j.repris && slugPrenom(b.prenom) === slug);
+  const ids = new Set([j.uid]);
+  if (!homonyme) ids.add("classeur-" + slug);
+  if (j.repris) ids.add(j.repris);
+  const marque = Date.now();
+  if (!priveCoach) await chargerPriveCoach();
+  if (modeDemo()) {
+    const db = baseDemo();
+    const tables = { bilans: "bilans", sauvegardes: "sauvegardes", forme: "forme", prepa: "prepa", mesures: "mesures", seances: "seancesCoach", videos: "videos", consignes: "consignes" };
+    COLLECTIONS_PROFIL.forEach((c) => { if (db[tables[c]]) ids.forEach((id) => delete db[tables[c]][id]); });
+    if (db.suivi && !homonyme) delete db.suivi[slug];
+    if (db.prive && db.prive.joueurs && !homonyme) delete db.prive.joueurs[slug];
+    if (compte) { db.consignes = db.consignes || {}; db.consignes[compte] = { supprime: marque }; }
+    ecrireStockage("demo", db);
+  } else {
+    const g = groupeCoach(codeCoach());
+    try {
+      await g.collection("bilans").doc(j.uid).delete();
+      if (compte) await g.collection("consignes").doc(compte).set({ supprime: marque });   // avant le reste : son téléphone ne republie plus rien
+    } catch (e) { return "Suppression refusée (connexion coach ?). Rien n'a été effacé."; }
+    // Le reste : chaque document séparément (un bloc des règles pas encore collé ne bloque pas les autres)
+    for (const c of COLLECTIONS_PROFIL) for (const id of ids) {
+      if (c === "consignes" && id === compte) continue;
+      try { await g.collection(c).doc(id).delete(); } catch (e) { /* document absent ou règles pas encore à jour */ }
+    }
+    if (!homonyme) { try { await g.collection("suivi").doc(slug).delete(); } catch (e) { /* règles « suivi » pas encore collées */ } }
+  }
+  // Groupe, nom, arrivée, suivi santé (document « prive », coachs seulement)
+  if (!homonyme && priveCoach && !priveCoach.erreur && priveCoach.joueurs[slug]) {
+    const joueurs = { ...priveCoach.joueurs };
+    delete joueurs[slug];
+    await ecrirePriveCoach({ ...priveCoach, joueurs });
+  }
+  // Tout sera relu
+  formesCoach = null; prepasCoach = null; mesuresCoach = null; seancesCoach = null; videosCoach = null; suiviCoach = null;
+  return homonyme ? `Un autre joueur s'appelle aussi ${j.prenom} : son suivi sport-études et ses infos de groupe (rangés par prénom) n'ont pas été touchés.` : "";
+}
+// Fiche › Corrections : le bloc, avec le prénom à retaper pour confirmer
+function blocSupprimerDefinitif(j) {
+  return `<section class="bloc pr-bloc bloc-suppression">
+    <h2 class="bloc-titre">⛔ Supprimer définitivement le profil</h2>
+    <p>Efface <strong>tout</strong> ce qui concerne ${echapper(j.prenom)} : scores et historique (même importé du classeur), questionnaires de forme et de santé, prépa, mesures, séances avec le coach, vidéos, suivi sport-études, groupe. <strong>Rien ne pourra être récupéré.</strong></p>
+    <p class="petit">Les matchs déjà entrés restent, car ils comptent aussi pour ses adversaires.${j.source !== "classeur" ? ` S'il rouvre l'appli, son téléphone est vidé et il revient à l'accueil : il repart de zéro en choisissant son prénom.` : ""}</p>
+    <label class="prepa-champ"><span>Pour confirmer, écris son prénom</span><input type="text" id="confirmer-suppression" autocomplete="off" placeholder="Prénom du joueur"></label>
+    <button type="button" class="bouton danger pleine-largeur" data-a="coach-supprimer-definitif">⛔ Supprimer définitivement ${echapper(j.prenom)}</button>
+  </section>`;
+}
