@@ -274,3 +274,8 @@
 - 📊 Groupe › 🗓️ Saison : frise de la saison (cycles construits, emplacements à construire, compétitions du calendrier), construire / modifier / supprimer un cycle (dates, objectif, priorités, charge prévue par semaine, tests ; « Partir du cycle précédent »), charge prévue et réalisée (médiane des joueurs), semaine en cours ; ligne du cycle en cours sur 👥 Équipe.
 - ⚠ Nouveau bloc « saison » des règles Firestore à recoller (coachs seulement).
 
+## 29/12/2026 — Version 2, étape 7 (v104, branche `etape7`, PAS encore publiée)
+- 🎓 Sport-études (coachs seulement) : onglet de la fiche joueur (objectif, observations par domaine, retards / absences, heures individuelles, bulletin du mois) et 📊 Groupe › 🎓 Sport-études (tableau du mois, impression des bulletins prêts).
+- Bulletin mensuel aux parents en PDF : savoir-être et vie collective, golf en autonomie (exercices / 60, heures individuelles), forme (questionnaires remplis), technique, préparation physique, encart des coachs avec indicateurs suivis.
+- Règles Firestore : fichier complet (prive, suivi, saison, videos) à transmettre au responsable Firebase (le coach n'a pas accès à la console).
+

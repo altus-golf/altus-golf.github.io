@@ -26,7 +26,7 @@ let messageJoueurs = "";
 let listeJoueursCoach = true;       // true = la liste ; false = la fiche du joueur choisi (joueurCoach)
 let ongletFiche = "resume";         // onglet ouvert dans la fiche (gardé d'un joueur à l'autre)
 const ONGLETS_FICHE = [["resume", "Résumé"], ["jour", "Jour par jour"], ["golf", "Golf"], ["forme", "Charge et forme"],
-  ["physique", "Physique"], ["notes", "Exos donnés et message"], ["corrections", "Corrections"]];
+  ["physique", "Physique"], ["sport", "Sport-études"], ["notes", "Exos donnés et message"], ["corrections", "Corrections"]];
 
 /* ---------- Version 2, étape 3 (18/12/2026) : seuils réglables par le coach ----------
    Rangés dans le même document réservé aux coachs (prive/joueurs, champ « seuils »). Sans réglage :
@@ -408,3 +408,392 @@ document.addEventListener("click", async (e) => {
   afficherVue();
 });
 
+
+/* =========================================================
+   🎓 Sport-études (Version 2, étape 7, 29/12/2026)
+   Objectifs et observations du coach, assiduité (retards, absences, heures individuelles)
+   et BULLETIN MENSUEL aux parents (critères définis avec Maxime, Sourour et Donat).
+   COACHS SEULEMENT : groupes/ALTUS/suivi/<prénom> (slugPrenom, comme prive/joueurs)
+   { maj, prenom, observations, objectifs, assiduite, heures, bulletins } — nouveau bloc « suivi »
+   des règles Firestore. Le joueur ne voit rien de tout ça dans l'appli.
+   Bulletin (choix du coach) : pas de résultats ni d'index, pas de moyenne de sommeil, pas d'Acadomia ;
+   assiduité = retards et absences seulement ; exercices du mois / 60 attendus (« assez / pas assez ») ;
+   nombre de questionnaires de forme remplis, sans appréciation ; commentaires plutôt que des notes ;
+   pas de coach référent (« l'équipe ALTUS ») ; phrase de fin « nous nous tenons à votre disposition ».
+   ========================================================= */
+const DOMAINES_OBS = [["grand-jeu", "Grand jeu"], ["petit-jeu", "Petit jeu"], ["putting", "Putting"], ["physique", "Physique"], ["mental", "Mental"], ["savoir-etre", "Savoir-être"]];
+const EXOS_ATTENDUS_MOIS = 60;            // ≈ 15 par semaine (engagement ALTUS)
+const HEURES_INDIV_SEMAINE = 2;           // 2 h d'individuel minimum par semaine, en plus des exercices
+const MAX_OBSERVATIONS = 300, MAX_ASSIDUITE = 300, MAX_KPI_BULLETIN = 6;
+let suiviCoach = null;                    // { slug: doc } ou { erreur: true }
+let suiviChargement = false;
+let messageSuivi = "";
+let moisBulletin = null;                  // « AAAA-MM » affiché dans la fiche
+let domaineObs = "grand-jeu";
+
+const nomDomaineObs = (id) => (DOMAINES_OBS.find(([k]) => k === id) || ["", "Autre"])[1];
+const moisDe = (d) => d.slice(0, 7);
+const nomMoisBulletin = (m) => { const t = new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1, 1).toLocaleDateString("fr-FR", { month: "long", year: "numeric" }); return t.charAt(0).toUpperCase() + t.slice(1); };
+const finDuMois = (m) => dateEnTexte(new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0));
+// Bulletin proposé : le mois dernier jusqu'au 10, ensuite le mois en cours
+const moisBulletinParDefaut = () => { const a = new Date(); return a.getDate() <= 10 ? dateEnTexte(new Date(a.getFullYear(), a.getMonth() - 1, 1)).slice(0, 7) : dateEnTexte(a).slice(0, 7); };
+const idSuivi = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+
+function normaliserSuivi(v, prenom) {
+  const t = (x, n) => (typeof x === "string" ? x.trim().slice(0, n) : "");
+  const l = (x, n) => (Array.isArray(x) ? x : []).filter((e) => e && typeof e === "object").slice(-n);
+  const bulletins = {};
+  Object.entries(v && v.bulletins && typeof v.bulletins === "object" ? v.bulletins : {}).forEach(([m, b]) => {
+    if (!/^\d{4}-\d{2}$/.test(m) || !b || typeof b !== "object") return;
+    bulletins[m] = {
+      statut: b.statut === "pret" ? "pret" : "brouillon",
+      communaute: t(b.communaute, 600), chambre: t(b.chambre, 400), salleCommune: t(b.salleCommune, 400), coucher: t(b.coucher, 400),
+      grandJeu: t(b.grandJeu, 600), petitJeu: t(b.petitJeu, 600), putting: t(b.putting, 600), prepa: t(b.prepa, 600),
+      objectif: t(b.objectif, 400), travaille: t(b.travaille, 600), progression: t(b.progression, 600),
+      continuer: b.continuer === "oui" || b.continuer === "non" ? b.continuer : "",
+      kpis: l(b.kpis, MAX_KPI_BULLETIN).map((k) => ({ nom: t(k.nom, 50), avant: t(k.avant, 20), maintenant: t(k.maintenant, 20), objectif: t(k.objectif, 20) })).filter((k) => k.nom),
+      maj: jourValide(b.maj) ? b.maj : "",
+    };
+  });
+  const garderMois = Object.keys(bulletins).sort().slice(-24);
+  return {
+    prenom: t(v && v.prenom, 30) || prenom || "",
+    observations: l(v && v.observations, MAX_OBSERVATIONS).filter((o) => jourValide(o.d) && t(o.texte, 600))
+      .map((o) => ({ id: t(o.id, 20) || idSuivi(), d: o.d, domaine: DOMAINES_OBS.some(([k]) => k === o.domaine) ? o.domaine : "savoir-etre", texte: t(o.texte, 600) })),
+    objectifs: l(v && v.objectifs, 30).filter((o) => jourValide(o.d) && t(o.texte, 400))
+      .map((o) => ({ id: t(o.id, 20) || idSuivi(), d: o.d, texte: t(o.texte, 400), cycle: t(o.cycle, 20) })),
+    assiduite: l(v && v.assiduite, MAX_ASSIDUITE).filter((a) => jourValide(a.d) && (a.type === "retard" || a.type === "absence"))
+      .map((a) => ({ id: t(a.id, 20) || idSuivi(), d: a.d, type: a.type, minutes: Number.isInteger(a.minutes) && a.minutes > 0 && a.minutes <= 600 ? a.minutes : null, motif: t(a.motif, 120) })),
+    heures: l(v && v.heures, 60).filter((h) => jourValide(h.lundi) && typeof h.h === "number" && h.h >= 0 && h.h <= 60).map((h) => ({ lundi: h.lundi, h: Math.round(h.h * 4) / 4 })),
+    bulletins: Object.fromEntries(garderMois.map((m) => [m, bulletins[m]])),
+  };
+}
+const suiviDe = (j) => (suiviCoach && !suiviCoach.erreur && suiviCoach[slugPrenom(j.prenom)]) || normaliserSuivi(null, j.prenom);
+
+async function chargerSuiviCoach() {
+  if (suiviChargement) return;
+  suiviChargement = true;
+  let res = {};
+  if (modeDemo()) {
+    const db = baseDemo();
+    if (!db.suivi) { db.suivi = suiviDemo(); ecrireStockage("demo", db); }
+    Object.entries(db.suivi).forEach(([k, v]) => { res[k] = normaliserSuivi(v); });
+  } else if (await demarrerFirebase()) {
+    try {
+      const snap = await groupeCoach(codeCoach()).collection("suivi").get();
+      snap.forEach((doc) => { res[doc.id] = normaliserSuivi(doc.data()); });
+    } catch (e) { res = { erreur: true }; }
+  } else res = { erreur: true };
+  suiviCoach = res;
+  suiviChargement = false;
+  afficherVue();
+}
+async function ecrireSuiviDe(j, suivi) {
+  const cle = slugPrenom(j.prenom);
+  const enLigne = { maj: dateEnTexte(new Date()), ...normaliserSuivi({ ...suivi, prenom: j.prenom }) };
+  if (modeDemo()) { const db = baseDemo(); db.suivi = { ...(db.suivi || {}), [cle]: enLigne }; ecrireStockage("demo", db); }
+  else {
+    try { await groupeCoach(codeCoach()).collection("suivi").doc(cle).set(enLigne); }
+    catch (e) { return "Enregistrement refusé : il faut d'abord le bloc « suivi » des règles Firestore (document pour le responsable Firebase)."; }
+  }
+  suiviCoach = { ...(suiviCoach || {}), [cle]: normaliserSuivi(enLigne) };
+  return "";
+}
+// Démo : quelques observations et retards pour les 2 premiers joueurs
+function suiviDemo() {
+  const res = {};
+  const j = (k) => dateEnTexte(ajouterJours(new Date(), -k));
+  const joueurs = Object.values(baseDemo().bilans || {}).filter((b) => b && b.prenom).slice(0, 2);
+  joueurs.forEach((b, i) => {
+    res[slugPrenom(b.prenom)] = {
+      prenom: b.prenom,
+      observations: [{ id: "o1", d: j(12), domaine: "putting", texte: "Routine plus stable, garde la tête immobile." }, { id: "o2", d: j(5), domaine: "savoir-etre", texte: i ? "Trop de temps sur le téléphone pendant l'atelier, à discuter." : "Impliqué et attentif, aide les plus jeunes." }],
+      objectifs: [{ id: "b1", d: j(20), texte: "Gagner en régularité au chipping (Pelz ≥ 24/40).", cycle: "" }],
+      assiduite: i ? [{ id: "a1", d: j(8), type: "retard", minutes: 15, motif: "réveil" }, { id: "a2", d: j(3), type: "absence", minutes: null, motif: "malade" }] : [],
+      heures: [{ lundi: lundiDe(texteEnDate(j(7))), h: 2.5 }, { lundi: lundiDe(), h: 1 }],
+      bulletins: {},
+    };
+  });
+  return res;
+}
+
+// Chiffres du mois calculés par l'appli (repris dans le bulletin)
+function chiffresDuMois(j, m) {
+  const du = `${m}-01`, auMois = finDuMois(m), auj = dateEnTexte(new Date());
+  const au = auMois < auj ? auMois : auj;
+  const enCours = auMois >= auj;
+  const s = suiviDe(j);
+  const ass = s.assiduite.filter((a) => moisDe(a.d) === m);
+  // Sauvegarde complète si le joueur en a une (lecture à la demande, app.js) ; sinon ses 30 derniers scores du bilan
+  const lue = j.source === "classeur" ? null : sauvegardeFicheCoach(j);
+  const sv = lue && Object.values(lue.scores || {}).some((l) => l && l.length) ? lue : null;
+  const x = scoresDuRapport([j], sv ? { [j.uid]: sv } : {})[0];   // classeur.js
+  const exos = ITEMS_ALTUS.filter((it) => it.id !== "pelz-total").reduce((t, it) => t + x.scores[it.id].filter(([d]) => d >= du && d <= au).length, 0);
+  const jours = Math.round((texteEnDate(au) - texteEnDate(du)) / 864e5) + 1, joursMois = Number(auMois.slice(8, 10));
+  const attendus = enCours ? Math.round(EXOS_ATTENDUS_MOIS * jours / joursMois) : EXOS_ATTENDUS_MOIS;
+  const heures = s.heures.filter((h) => moisDe(h.lundi) === m);
+  const formes = formesCoach && !formesCoach.erreur ? formeDe(j).reponses.filter((r) => moisDe(r.d) === m).length : null;   // forme.js
+  return {
+    retards: ass.filter((a) => a.type === "retard"), absences: ass.filter((a) => a.type === "absence"),
+    exos, attendus, assez: exos >= attendus, complet: x.complet, enCours, jours,
+    heures: heures.reduce((t, h) => t + h.h, 0), semainesHeures: heures.length, formes,
+  };
+}
+
+/* ---------- Fiche du joueur › 🎓 Sport-études ---------- */
+function sectionSportEtudesJoueur(j) {
+  if (!suiviCoach) { Promise.resolve().then(chargerSuiviCoach); return `<p class="petit">⏳ Lecture du suivi…</p>`; }
+  if (!formesCoach) Promise.resolve().then(chargerFormesCoach);   // forme.js (questionnaires du mois)
+  if (suiviCoach.erreur) return `<p class="erreur">Le suivi sport-études n'a pas pu être lu : il faut d'abord le bloc « suivi » des règles Firestore (document pour le responsable Firebase).</p>`;
+  const s = suiviDe(j);
+  const msg = messageSuivi ? `<p class="${messageSuivi.startsWith("✅") ? "bloc-info" : "erreur"}">${echapper(messageSuivi)}</p>` : "";
+  const auj = dateEnTexte(new Date());
+  // 🎯 Objectifs et observations
+  const cycle = typeof cycleDuJour === "function" ? cycleDuJour() : null;   // calendrier.js
+  const objectif = s.objectifs[s.objectifs.length - 1];
+  const obs = [...s.observations].reverse();
+  const objectifs = sectionFiche("objectifs", "🎯 Objectifs et observations", `${s.observations.length} observation${s.observations.length > 1 ? "s" : ""}`, `
+    <p class="petit"><strong>Objectif du moment</strong>${cycle ? ` (${echapper(cycle.nom)})` : ""}${objectif ? ` · noté le ${echapper(dateLisible(objectif.d))}` : ""}</p>
+    <textarea id="suivi-objectif" class="forme-commentaire" rows="2" maxlength="400" placeholder="ex. gagner en régularité au chipping">${echapper(objectif ? objectif.texte : "")}</textarea>
+    <button type="button" class="bouton" data-a="suivi-objectif" data-uid="${echapper(j.uid)}">Enregistrer l'objectif</button>
+    <p class="petit"><strong>Nouvelle observation</strong> (ce qui a été travaillé, attitude, à continuer / à changer)</p>
+    <div class="filtres">${DOMAINES_OBS.map(([k, n]) => `<button type="button" class="filtre ${domaineObs === k ? "actif" : ""}" data-a="suivi-domaine" data-v="${k}">${echapper(n)}</button>`).join("")}</div>
+    <textarea id="suivi-obs" class="forme-commentaire" rows="2" maxlength="600" placeholder="ex. impliqué, attentif ; routine de putting plus stable"></textarea>
+    <button type="button" class="bouton principal" data-a="suivi-obs" data-uid="${echapper(j.uid)}">Ajouter l'observation du ${echapper(dateLisible(auj))}</button>
+    ${obs.length ? `<ul class="liste-commentaires liste-suivis">${obs.slice(0, 30).map((o) => `<li><strong>${echapper(dateLisible(o.d))} · ${echapper(nomDomaineObs(o.domaine))}</strong><span>${echapper(o.texte)}
+      <button type="button" class="lien-bouton" data-a="suivi-effacer" data-quoi="observations" data-id="${echapper(o.id)}" data-uid="${echapper(j.uid)}" aria-label="Effacer">✕</button></span></li>`).join("")}</ul>`
+      : `<p class="petit">Aucune observation pour l'instant.</p>`}
+    ${s.objectifs.length > 1 ? `<details class="corriger-score"><summary>Objectifs précédents (${s.objectifs.length - 1})</summary><ul class="liste-commentaires">${s.objectifs.slice(0, -1).reverse().map((o) => `<li><strong>${echapper(dateLisible(o.d))}</strong><span>${echapper(o.texte)}</span></li>`).join("")}</ul></details>` : ""}`);
+  // 📋 Assiduité
+  const m = moisDe(auj);
+  const c = chiffresDuMois(j, m);
+  const lundis = [0, 1, 2, 3].map((k) => dateEnTexte(ajouterJours(texteEnDate(lundiDe()), -7 * k)));
+  const heuresDe = (l) => { const h = s.heures.find((x) => x.lundi === l); return h ? String(h.h).replace(".", ",") : ""; };
+  const assid = sectionFiche("assiduite", "📋 Assiduité", `ce mois : ${c.retards.length} retard${c.retards.length > 1 ? "s" : ""}, ${c.absences.length} absence${c.absences.length > 1 ? "s" : ""}`, `
+    <div class="prepa-saisie cal-saisie">
+      <label class="prepa-champ"><span>Jour</span><input id="suivi-ass-date" type="date" value="${auj}" max="${auj}"></label>
+      <label class="prepa-champ"><span>Quoi</span><select id="suivi-ass-type" class="prepa-select"><option value="retard">Retard</option><option value="absence">Absence</option></select></label>
+      <label class="prepa-champ"><span>Minutes (retard)</span><input id="suivi-ass-min" inputmode="numeric" maxlength="3" placeholder="ex. 15"></label>
+      <label class="prepa-champ prepa-champ-large"><span>Motif (facultatif)</span><input id="suivi-ass-motif" maxlength="120"></label>
+    </div>
+    <button type="button" class="bouton principal" data-a="suivi-ass" data-uid="${echapper(j.uid)}">Noter</button>
+    ${s.assiduite.length ? `<ul class="liste-commentaires liste-suivis">${[...s.assiduite].reverse().slice(0, 20).map((a) => `<li><strong>${echapper(dateLisible(a.d))} · ${a.type === "retard" ? `Retard${a.minutes ? ` ${a.minutes} min` : ""}` : "Absence"}</strong><span>${echapper(a.motif || "")}
+      <button type="button" class="lien-bouton" data-a="suivi-effacer" data-quoi="assiduite" data-id="${echapper(a.id)}" data-uid="${echapper(j.uid)}" aria-label="Effacer">✕</button></span></li>`).join("")}</ul>` : `<p class="petit">Aucun retard ni absence noté.</p>`}
+    <p class="petit"><strong>Heures individuelles</strong> (engagement ALTUS : ${HEURES_INDIV_SEMAINE} h minimum par semaine, en plus des exercices)</p>
+    <div class="cycle-semaines">${lundis.map((l) => `<label><span>Sem. du ${echapper(dateLisible(l))}</span><input class="suivi-heures" data-lundi="${l}" inputmode="decimal" maxlength="4" value="${heuresDe(l)}" placeholder="h"></label>`).join("")}</div>
+    <button type="button" class="bouton" data-a="suivi-heures" data-uid="${echapper(j.uid)}">Enregistrer les heures</button>`);
+  return msg + objectifs + assid + blocBulletinJoueur(j);
+}
+
+// 📄 Bulletin du mois (formulaire des coachs)
+function blocBulletinJoueur(j) {
+  if (!moisBulletin) moisBulletin = moisBulletinParDefaut();
+  const s = suiviDe(j), m = moisBulletin;
+  const b = s.bulletins[m] || normaliserSuivi({ bulletins: { [m]: {} } }).bulletins[m];
+  const c = chiffresDuMois(j, m);
+  const mois = [0, 1, 2, 3, 4, 5].map((k) => dateEnTexte(new Date(new Date().getFullYear(), new Date().getMonth() - k, 1)).slice(0, 7));
+  const champ = (cle, lab, aide, lignes = 2) => `<label class="prepa-champ prepa-champ-large"><span>${lab}${aide ? ` <small>· ${aide}</small>` : ""}</span>
+    <textarea class="forme-commentaire bul-champ" data-cle="${cle}" rows="${lignes}" maxlength="600">${echapper(b[cle])}</textarea></label>`;
+  const obsMois = s.observations.filter((o) => moisDe(o.d) === m);
+  const kpis = [...b.kpis, ...Array.from({ length: Math.max(0, 3 - b.kpis.length) }, () => ({ nom: "", avant: "", maintenant: "", objectif: "" }))];
+  return sectionFiche("bulletin", `📄 Bulletin de ${nomMoisBulletin(m)}`, b.maj ? (b.statut === "pret" ? "✅ prêt" : "brouillon") : "pas commencé", `
+    <div class="filtres">${mois.map((x) => `<button type="button" class="filtre ${x === m ? "actif" : ""}" data-a="bul-mois" data-m="${x}">${echapper(nomMoisBulletin(x))}${s.bulletins[x] ? (s.bulletins[x].statut === "pret" ? " ✅" : " ✏️") : ""}</button>`).join("")}</div>
+    <div class="kpis">
+      <div class="kpi"><span>Retards / absences</span><strong>${c.retards.length} / ${c.absences.length}</strong><small>notés dans Assiduité</small></div>
+      <div class="kpi"><span>Exercices du mois</span><strong>${c.exos}</strong><small>${c.attendus} attendus${c.enCours ? " à ce jour" : ""} · ${c.assez ? "assez" : "pas assez"}${c.complet ? "" : " (30 derniers scores)"}</small></div>
+      <div class="kpi"><span>Questionnaires de forme</span><strong>${c.formes === null ? "…" : c.formes}</strong><small>remplis sur ${c.jours} jours</small></div>
+      <div class="kpi"><span>Heures individuelles</span><strong>${String(c.heures).replace(".", ",")} h</strong><small>${c.semainesHeures} semaine${c.semainesHeures > 1 ? "s" : ""} notée${c.semainesHeures > 1 ? "s" : ""} · ${HEURES_INDIV_SEMAINE} h / semaine attendues</small></div>
+    </div>
+    <p class="petit">Ces chiffres viennent de l'appli et passent seuls dans le bulletin.</p>
+    ${obsMois.length ? `<details class="corriger-score"><summary>Aide-mémoire : observations du mois (${obsMois.length})</summary><ul class="liste-commentaires">${obsMois.map((o) => `<li><strong>${echapper(dateLisible(o.d))} · ${echapper(nomDomaineObs(o.domaine))}</strong><span>${echapper(o.texte)}</span></li>`).join("")}</ul></details>` : ""}
+    <h3 class="sous-titre-charge">Savoir-être et vie collective</h3>
+    ${champ("communaute", "Vie en communauté", "respect des autres, des infrastructures")}
+    ${champ("chambre", "Logement · chambre", "propreté (individuel)")}
+    ${champ("salleCommune", "Logement · salle commune", "rangement et propreté (collectif)")}
+    ${champ("coucher", "Heures de coucher", "")}
+    <h3 class="sous-titre-charge">Technique</h3>
+    ${champ("grandJeu", "Grand jeu", "ex. la technique progresse, on passe sur la performance")}
+    ${champ("petitJeu", "Petit jeu", "")}
+    ${champ("putting", "Putting", "")}
+    <h3 class="sous-titre-charge">Préparation physique</h3>
+    ${champ("prepa", "Avis du préparateur physique", "")}
+    <h3 class="sous-titre-charge">L'encart des coachs</h3>
+    ${champ("objectif", "Objectif", "")}
+    ${champ("travaille", "Ce qu'on a travaillé", "")}
+    ${champ("progression", "Progression", "ex. progrès technique sur le swing")}
+    <p class="petit"><strong>Continuer à travailler ce point ?</strong></p>
+    <div class="filtres">${[["oui", "Oui"], ["non", "Non"], ["", "Pas dit"]].map(([v, n]) => `<button type="button" class="filtre ${b.continuer === v ? "actif" : ""}" data-a="bul-continuer" data-v="${v}">${n}</button>`).join("")}</div>
+    <p class="petit"><strong>Indicateurs suivis</strong> (liés à ce qui est travaillé, ex. vitesse de club)</p>
+    <div class="tableau-defilant"><table class="tableau-admin tableau-kpi-bulletin"><thead><tr><th>Indicateur</th><th>Avant</th><th>Maintenant</th><th>Objectif</th></tr></thead>
+      <tbody>${kpis.map((k, i) => `<tr>${["nom", "avant", "maintenant", "objectif"].map((f) => `<td><input class="bul-kpi" data-i="${i}" data-f="${f}" maxlength="${f === "nom" ? 50 : 20}" value="${echapper(k[f])}" ${f === "nom" ? 'placeholder="ex. vitesse de club (mph)"' : ""}></td>`).join("")}</tr>`).join("")}</tbody></table></div>
+    <div class="cal-actions">
+      <button type="button" class="bouton" data-a="bul-enregistrer" data-uid="${echapper(j.uid)}">Enregistrer le brouillon</button>
+      <button type="button" class="bouton principal" data-a="bul-pret" data-uid="${echapper(j.uid)}">Marquer prêt</button>
+      <button type="button" class="bouton principal action-corail" data-a="bul-apercu" data-uid="${echapper(j.uid)}">Aperçu / PDF pour les parents</button>
+    </div>`);
+}
+
+/* ---------- Le bulletin imprimé (pour les parents) ---------- */
+function corpsBulletin(j, m) {
+  const s = suiviDe(j), c = chiffresDuMois(j, m);
+  const b = s.bulletins[m] || normaliserSuivi({ bulletins: { [m]: {} } }).bulletins[m];
+  const e = echapperRapport;   // rapports.js
+  const texte = (v) => (v ? `<p>${e(v).replace(/\n/g, "<br>")}</p>` : `<p class="rapport-vide">—</p>`);
+  const ligne = (lab, v) => `<div class="bul-ligne"><strong>${lab}</strong><div>${texte(v)}</div></div>`;
+  const motifs = (l) => l.map((a) => `${dateLisible(a.d)}${a.minutes ? ` (${a.minutes} min)` : ""}`).join(", ");
+  const tech = [["Grand jeu", b.grandJeu], ["Petit jeu", b.petitJeu], ["Putting", b.putting]].filter(([, v]) => v);
+  return `${enteteRapport(`Bulletin mensuel · ${j.prenom}`, `${nomMoisBulletin(m)} · Académie ALTUS`, false)}
+    <p class="bul-intro">Chaque mois, ce bulletin vous montre ce que votre enfant a fait à l'académie : la vie collective, le travail en autonomie, la forme, et le regard des coachs sur sa progression.</p>
+    <h2>Savoir-être et vie collective</h2>
+    <p class="bul-aide">Être à l'heure, respecter les autres et les lieux de vie fait partie de la formation d'un sportif de haut niveau.</p>
+    <div class="bul-ligne"><strong>Assiduité</strong><div><p>${c.retards.length} retard${c.retards.length > 1 ? "s" : ""}${c.retards.length ? ` (${e(motifs(c.retards))})` : ""} · ${c.absences.length} absence${c.absences.length > 1 ? "s" : ""}${c.absences.length ? ` (${e(motifs(c.absences))})` : ""}</p></div></div>
+    ${ligne("Vie en communauté", b.communaute)}
+    ${ligne("Logement · chambre", b.chambre)}
+    ${ligne("Logement · salle commune", b.salleCommune)}
+    ${b.coucher ? ligne("Heures de coucher", b.coucher) : ""}
+    <h2>Golf en autonomie</h2>
+    <p class="bul-aide">Les exercices sont donnés dans l'application : votre enfant sait toujours quoi faire. Environ ${EXOS_ATTENDUS_MOIS} par mois sont attendus (15 par semaine), il peut en faire plus. L'engagement ALTUS comprend aussi ${HEURES_INDIV_SEMAINE} h de travail individuel par semaine.</p>
+    <div class="bul-ligne"><strong>Exercices du mois</strong><div><p><strong>${c.exos}</strong> sur ${c.attendus} attendus${c.enCours ? " à ce jour" : ""} · <strong>${c.assez ? "assez" : "pas assez"}</strong></p></div></div>
+    <div class="bul-ligne"><strong>Heures individuelles</strong><div><p>${c.semainesHeures ? `${String(c.heures).replace(".", ",")} h sur ${c.semainesHeures} semaine${c.semainesHeures > 1 ? "s" : ""} notée${c.semainesHeures > 1 ? "s" : ""}` : "non renseignées"}</p></div></div>
+    <h2>Forme</h2>
+    <p class="bul-aide">Chaque matin, les joueurs répondent à un court questionnaire (sommeil, fatigue, stress, courbatures, entraînement de la veille). Il aide les coachs à ajuster la charge d'entraînement de chacun.</p>
+    <div class="bul-ligne"><strong>Questionnaires remplis</strong><div><p>${c.formes === null ? "—" : `${c.formes} sur ${c.jours} jours`}</p></div></div>
+    <h2>Technique</h2>
+    ${tech.length ? tech.map(([lab, v]) => ligne(lab, v)).join("") : `<p class="rapport-vide">Pas de commentaire technique ce mois-ci.</p>`}
+    <h2>Préparation physique</h2>
+    ${ligne("Avis du préparateur", b.prepa)}
+    <h2>L'encart des coachs</h2>
+    ${ligne("Objectif", b.objectif)}
+    ${ligne("Ce qu'on a travaillé", b.travaille)}
+    ${ligne("Progression", b.progression)}
+    ${b.continuer ? `<div class="bul-ligne"><strong>Continuer à travailler ce point</strong><div><p>${b.continuer === "oui" ? "Oui" : "Non"}</p></div></div>` : ""}
+    ${b.kpis.length ? tableRapport(["Indicateur suivi", "Avant", "Maintenant", "Objectif"], b.kpis.map((k) => [e(k.nom), e(k.avant || "—"), e(k.maintenant || "—"), e(k.objectif || "—")])) : ""}
+    <p class="bul-fin">Toute l'équipe des coachs suit votre enfant : vous pouvez faire un point avec n'importe quel membre du staff. Nous nous tenons à votre disposition pour échanger.<br><strong>L'équipe ALTUS</strong></p>`;
+}
+async function ouvrirBulletins(joueurs, m) {
+  if (!formesCoach) { chargerFormesCoach(); await attendreRapport(() => formesCoach); }   // forme.js / rapports.js
+  // Scores complets pour compter les exercices du mois
+  const uids = joueurs.filter((j) => j.source !== "classeur" && !sauvegardesFicheCoach[j.uid]).map((j) => j.uid);
+  if (uids.length) {
+    const erreurs = [];
+    const res = await lireSauvegardesCoach(uids, erreurs).catch(() => ({}));   // base.js
+    uids.forEach((u) => { if (res && res[u]) sauvegardesFicheCoach[u] = res[u]; });
+  }
+  const corps = joueurs.map((j, i) => `${i ? '<div class="rapport-saut"></div>' : ""}${corpsBulletin(j, m)}`).join("");
+  ouvrirApercuRapport(joueurs.length === 1 ? `Bulletin ${joueurs[0].prenom} ${nomMoisBulletin(m)}` : `Bulletins ALTUS ${nomMoisBulletin(m)}`, corps);   // rapports.js
+}
+
+/* ---------- 📊 Groupe › 🎓 Sport-études : le mois de tout le groupe ---------- */
+function vueCoachSportEtudes() {
+  if (!suiviCoach) { Promise.resolve().then(chargerSuiviCoach); return `<p class="petit">⏳ Lecture du suivi…</p>`; }
+  if (!formesCoach) Promise.resolve().then(chargerFormesCoach);
+  if (suiviCoach.erreur) return `<section class="bloc pr-bloc"><h2 class="bloc-titre">🎓 Sport-études</h2><p class="erreur">Le suivi n'a pas pu être lu : il faut d'abord le bloc « suivi » des règles Firestore (document pour le responsable Firebase).</p></section>`;
+  if (!moisBulletin) moisBulletin = moisBulletinParDefaut();
+  const m = moisBulletin;
+  const joueurs = joueursForme();   // forme.js
+  const mois = [0, 1, 2, 3, 4, 5].map((k) => dateEnTexte(new Date(new Date().getFullYear(), new Date().getMonth() - k, 1)).slice(0, 7));
+  const lignes = joueurs.map((j) => {
+    const c = chiffresDuMois(j, m), b = suiviDe(j).bulletins[m];
+    return `<tr><td><button type="button" class="lien-joueur" data-a="coach-ouvrir-joueur" data-uid="${echapper(j.uid)}" data-onglet="sport">${echapper(j.prenom)}</button></td>
+      <td class="nombre">${c.retards.length}</td><td class="nombre">${c.absences.length}</td>
+      <td class="nombre">${c.exos} / ${c.attendus} <small>${c.assez ? "assez" : "pas assez"}</small></td>
+      <td class="nombre">${c.formes === null ? "…" : c.formes}</td><td class="nombre">${String(c.heures).replace(".", ",")} h</td>
+      <td>${b ? (b.statut === "pret" ? "✅ Prêt" : "✏️ Brouillon") : "Pas commencé"}</td></tr>`;
+  }).join("");
+  const prets = joueurs.filter((j) => (suiviDe(j).bulletins[m] || {}).statut === "pret");
+  return `<section class="bloc pr-bloc">
+      <div class="entete-bloc"><h2 class="bloc-titre">🎓 Sport-études · ${echapper(nomMoisBulletin(m))}</h2>
+        ${prets.length ? `<button type="button" class="bouton principal action-corail" data-a="bul-tous">${prets.length > 1 ? `Imprimer les ${prets.length} bulletins prêts` : "Imprimer le bulletin prêt"}</button>` : ""}</div>
+      <div class="filtres">${mois.map((x) => `<button type="button" class="filtre ${x === m ? "actif" : ""}" data-a="bul-mois" data-m="${x}">${echapper(nomMoisBulletin(x))}</button>`).join("")}</div>
+      <div class="tableau-defilant"><table class="tableau-admin tableau-coach">
+        <thead><tr><th>Joueur</th><th>Retards</th><th>Absences</th><th>Exercices</th><th>Questionnaires</th><th>Heures indiv.</th><th>Bulletin</th></tr></thead>
+        <tbody>${lignes}</tbody></table></div>
+      <p class="petit">Toucher un prénom ouvre sa fiche › 🎓 Sport-études (assiduité, observations, bulletin). Exercices attendus : ${EXOS_ATTENDUS_MOIS} par mois (au prorata pour le mois en cours). Réservé aux coachs.</p>
+    </section>`;
+}
+
+/* ---------- Actions ---------- */
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-a^='suivi-'], [data-a^='bul-']");
+  if (!b) return;
+  const a = b.dataset.a;
+  const j = b.dataset.uid ? groupeDonnees.bilans.find((x) => x.uid === b.dataset.uid) || joueursForme().find((x) => x.uid === b.dataset.uid) : null;
+  const val = (id) => ((document.getElementById(id) || {}).value || "").trim();
+  if (a === "suivi-domaine") { domaineObs = b.dataset.v; return afficherVue(); }
+  if (a === "bul-mois") { moisBulletin = b.dataset.m; messageSuivi = ""; return afficherVue(); }
+  if (a === "bul-tous") {
+    const prets = joueursForme().filter((x) => (suiviDe(x).bulletins[moisBulletin] || {}).statut === "pret");
+    return ouvrirBulletins(prets, moisBulletin);
+  }
+  if (a === "bul-continuer") return majBoutonsContinuer(b.dataset.v);   // lu à l'enregistrement
+  if (!j) return;
+  const s = JSON.parse(JSON.stringify(suiviDe(j)));
+  const auj = dateEnTexte(new Date());
+  let erreur = "", ok = "";
+  if (a === "suivi-objectif") {
+    const t = val("suivi-objectif").slice(0, 400);
+    if (!t) erreur = "Écris l'objectif.";
+    else { const cycle = typeof cycleDuJour === "function" ? cycleDuJour() : null; s.objectifs = [...s.objectifs.filter((o) => o.d !== auj), { id: idSuivi(), d: auj, texte: t, cycle: cycle ? cycle.id : "" }]; ok = "✅ Objectif enregistré."; }
+  } else if (a === "suivi-obs") {
+    const t = val("suivi-obs").slice(0, 600);
+    if (!t) erreur = "Écris l'observation.";
+    else { s.observations.push({ id: idSuivi(), d: auj, domaine: domaineObs, texte: t }); ok = "✅ Observation ajoutée."; }
+  } else if (a === "suivi-ass") {
+    const d = val("suivi-ass-date"), type = val("suivi-ass-type"), min = val("suivi-ass-min");
+    if (!jourValide(d) || d > auj) erreur = "Choisis un jour (pas dans le futur).";
+    else if (min && !(/^\d+$/.test(min) && Number(min) > 0 && Number(min) <= 600)) erreur = "Minutes : un nombre (1 à 600).";
+    else { s.assiduite.push({ id: idSuivi(), d, type, minutes: type === "retard" && min ? Number(min) : null, motif: val("suivi-ass-motif").slice(0, 120) }); ok = `✅ ${type === "retard" ? "Retard" : "Absence"} noté${type === "retard" ? "" : "e"}.`; }
+  } else if (a === "suivi-heures") {
+    const champs = [...document.querySelectorAll(".suivi-heures")];
+    for (const c of champs) {
+      const v = c.value.trim().replace(",", ".");
+      s.heures = s.heures.filter((h) => h.lundi !== c.dataset.lundi);
+      if (v === "") continue;
+      if (!/^\d+(\.\d+)?$/.test(v) || Number(v) > 60) { erreur = "Heures : un nombre (ex. 2 ou 2,5)."; break; }
+      s.heures.push({ lundi: c.dataset.lundi, h: Number(v) });
+    }
+    if (!erreur) ok = "✅ Heures enregistrées.";
+  } else if (a === "suivi-effacer") {
+    if (!(await demanderConfirmation("Effacer cette ligne ?"))) return;
+    s[b.dataset.quoi] = (s[b.dataset.quoi] || []).filter((x) => x.id !== b.dataset.id); ok = "✅ Effacé.";
+  } else if (a === "bul-enregistrer" || a === "bul-pret" || a === "bul-apercu") {
+    s.bulletins[moisBulletin] = { ...lireFormulaireBulletin(s.bulletins[moisBulletin]), statut: a === "bul-pret" ? "pret" : (s.bulletins[moisBulletin] || {}).statut || "brouillon", maj: auj };
+    ok = a === "bul-pret" ? "✅ Bulletin prêt." : "✅ Brouillon enregistré.";
+  } else return;
+  if (erreur) { messageSuivi = erreur; return afficherVue(); }
+  b.disabled = true;
+  const err = await ecrireSuiviDe(j, s);
+  messageSuivi = err || ok;
+  if (!err && a === "bul-apercu") { messageSuivi = ""; return ouvrirBulletins([j], moisBulletin); }
+  afficherVue();
+});
+// Le formulaire du bulletin tel qu'il est tapé
+function lireFormulaireBulletin(avant) {
+  const b = { ...(avant || {}), kpis: [] };
+  document.querySelectorAll(".bul-champ").forEach((c) => { b[c.dataset.cle] = c.value; });
+  const kpis = [];
+  document.querySelectorAll(".bul-kpi").forEach((c) => { const i = Number(c.dataset.i); kpis[i] = kpis[i] || {}; kpis[i][c.dataset.f] = c.value; });
+  b.kpis = kpis.filter((k) => k && (k.nom || "").trim());
+  const actif = document.querySelector("[data-a='bul-continuer'].actif");
+  b.continuer = actif ? actif.dataset.v : (avant && avant.continuer) || "";
+  return b;
+}
+function majBoutonsContinuer(v) { document.querySelectorAll("[data-a='bul-continuer']").forEach((x) => x.classList.toggle("actif", x.dataset.v === v)); }
+// Résumé de la fiche : où en est le joueur côté sport-études (remplace les emplacements « À construire »)
+function resumeSportEtudes(j) {
+  if (!suiviCoach) { Promise.resolve().then(chargerSuiviCoach); return ""; }
+  if (suiviCoach.erreur) return "";
+  const s = suiviDe(j), m = moisDe(dateEnTexte(new Date()));
+  const obj = s.objectifs[s.objectifs.length - 1], obs = s.observations[s.observations.length - 1];
+  const ass = s.assiduite.filter((a) => moisDe(a.d) === m);
+  const bul = s.bulletins[moisBulletinParDefaut()];
+  const lignes = [
+    ["Objectif", obj ? obj.texte : "pas encore noté"],
+    ["Dernière observation", obs ? `${dateLisible(obs.d)} · ${nomDomaineObs(obs.domaine)} : ${obs.texte}` : "aucune"],
+    ["Assiduité du mois", `${ass.filter((a) => a.type === "retard").length} retard(s), ${ass.filter((a) => a.type === "absence").length} absence(s)`],
+    [`Bulletin de ${nomMoisBulletin(moisBulletinParDefaut())}`, bul ? (bul.statut === "pret" ? "prêt" : "brouillon") : "pas commencé"],
+  ];
+  return sectionFiche("sport-resume", "🎓 Sport-études", obj ? "objectif noté" : "à compléter",
+    `<div class="lignes-cle">${lignes.map(([a, b]) => `<div><strong>${echapper(a)}</strong><span>${echapper(b)}</span></div>`).join("")}</div>
+    <button type="button" class="bouton" data-a="fiche-onglet" data-o="sport">Ouvrir Sport-études</button>`);
+}

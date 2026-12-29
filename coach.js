@@ -14,7 +14,7 @@
 
 const ONGLETS_COACH = [
   ["c-aujourdhui", "👥 Équipe"], ["c-semaine", "📅 Semaine"], ["c-forme", "💪 Forme du groupe"], ["c-equipe", "📋 Tableau des exos"],
-  ["c-classements", "🏆 Classements"], ["c-pelz", "🏌️ Pelz"], ["c-saison", "🗓️ Saison"], ["c-matchs", "⚔️ Matchs"], ["c-competitions", "🏆 Compétitions"], ["c-prepa", "🏋️ Prépa du groupe"],
+  ["c-classements", "🏆 Classements"], ["c-pelz", "🏌️ Pelz"], ["c-saison", "🗓️ Saison"], ["c-matchs", "⚔️ Matchs"], ["c-competitions", "🏆 Compétitions"], ["c-sport", "🎓 Sport-études"], ["c-prepa", "🏋️ Prépa du groupe"],
   ["c-joueur", "👤 Joueur"], ["c-distances", "🎯 Distances"], ["c-verifier", "⚠️ À vérifier"],
   ["c-calendrier", "🗓️ Calendrier"], ["c-seuils", "🎚️ Seuils et groupes"], ["c-gestion", "⚙️ Défis et rapports"],
 ];
@@ -30,7 +30,7 @@ const ONGLETS_COACH = [
 const SECTIONS_COACH = [
   ["c-aujourdhui", "👥 Équipe", ["c-aujourdhui"]],
   ["s-joueur", "👤 Joueurs", ["c-joueur"]],
-  ["s-groupe", "📊 Groupe", ["c-saison", "c-semaine", "c-equipe", "c-classements", "c-pelz", "c-matchs", "c-competitions", "c-distances", "c-forme", "c-prepa"]],
+  ["s-groupe", "📊 Groupe", ["c-saison", "c-semaine", "c-equipe", "c-classements", "c-pelz", "c-matchs", "c-competitions", "c-sport", "c-distances", "c-forme", "c-prepa"]],
   ["s-gestion", "⚙️ Réglages", ["c-seuils", "c-verifier", "c-calendrier", "c-gestion"]],
 ];
 const sectionDe = (id) => SECTIONS_COACH.find(([, , vues]) => vues.includes(id)) || SECTIONS_COACH[0];
