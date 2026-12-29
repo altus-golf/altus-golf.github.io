@@ -291,7 +291,7 @@
 - Sortie des chiffres pour comparer soi-même avec les tournois (Shot Pattern, hors appli) : nouvel onglet « Séances coach » du rapport Excel (une ligne par chiffre, filtres) et section « Séances avec le coach » du rapport PDF d'un joueur.
 - ⚠ Nouveau bloc « seances » ajouté au fichier complet des règles Firestore (outils/regles-firestore.txt) : à envoyer au responsable Firebase avec le reste.
 
-## 30/12/2026 — Supprimer définitivement un profil (v107, branche `etape10`, PAS encore publiée)
+## 30/12/2026 — Supprimer définitivement un profil (v107, PR #31, publiée)
 - Fiche du joueur › Corrections : « ⛔ Supprimer définitivement le profil » (demande du coach : « même si ça perd l'historique »). Efface tout : bilan et historique du classeur repris, sauvegarde, consignes, forme et santé, prépa, mesures, séances coach, vidéos, suivi sport-études, groupe / nom / suivi santé. Les matchs restent (ils comptent pour les adversaires). Confirmation : retaper le prénom + fenêtre « Oui, tout supprimer ».
 - Son téléphone se vide à la prochaine ouverture (marqueur `supprime` dans ses consignes) et revient à l'accueil avec un message : il repart de zéro. Avant, « Retirer du groupe » le laissait réapparaître dès qu'il rejouait (sa sauvegarde restait).
 - Deux joueurs au même prénom : ce qui est rangé par prénom (suivi, groupe, documents « classeur-<prénom> ») n'est pas touché, et le coach en est averti.
