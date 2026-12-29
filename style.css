@@ -1705,3 +1705,37 @@ nav.onglets-fiche, nav.filtres { max-width: none; margin-left: 0; margin-right: 
   .tableau-resultats th, .tableau-resultats td { padding: 6px 4px; }
 }
 .cal-podium { color: var(--texte); font-weight: 600; }
+
+/* ---------- Version 2, étape 6 (29/12/2026) : saison et cycles ---------- */
+.entete-bloc { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.frise-saison { position: relative; min-width: 860px; padding: 4px 0 26px; }
+.frise-mois-ligne { position: relative; height: 20px; border-bottom: 1px solid var(--bord); }
+.frise-mois { position: absolute; top: 0; font-size: 0.78rem; color: var(--texte-doux); padding-left: 4px; border-left: 1px solid var(--bord); }
+.frise-piste { position: relative; height: 62px; margin-top: 8px; }
+.frise-cycle, .frise-libre { position: absolute; top: 0; height: 58px; box-sizing: border-box; border-radius: 10px; padding: 6px 8px; text-align: left; overflow: hidden; cursor: pointer; font: inherit; display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+.frise-cycle { background: var(--accent); color: #FFFFFF; border: 2px solid var(--accent); }
+.frise-cycle strong { font-family: var(--police-titres); font-size: 0.95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.frise-cycle small { font-size: 0.72rem; opacity: 0.85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.frise-en-cours { box-shadow: 0 0 0 3px var(--corail-fond), 0 0 0 4px var(--corail); }
+.frise-libre { background: transparent; border: 2px dashed #B8BFCC; color: var(--texte-doux); align-items: center; }
+.frise-libre:hover { border-color: var(--accent); color: var(--texte); }
+.frise-compets { position: relative; height: 16px; margin-top: 4px; }
+.frise-compet { position: absolute; top: 2px; width: 10px; height: 10px; margin-left: -5px; background: var(--corail); transform: rotate(45deg); }
+.frise-auj { position: absolute; bottom: 0; transform: translateX(-50%); font-size: 0.72rem; font-weight: 700; color: var(--corail-texte); white-space: nowrap; }
+.frise-legende { display: flex; gap: 16px; flex-wrap: wrap; font-size: 0.82rem; color: var(--texte-doux); margin: 6px 0; }
+.frise-legende span { display: inline-flex; align-items: center; gap: 6px; }
+.frise-legende i { display: inline-block; width: 18px; height: 12px; border-radius: 3px; }
+.leg-cycle { background: var(--accent); }
+.leg-libre { border: 2px dashed #B8BFCC; box-sizing: border-box; }
+.leg-compet { width: 10px !important; height: 10px !important; border-radius: 0 !important; background: var(--corail); transform: rotate(45deg); }
+.leg-prevue { height: 0 !important; border-top: 2px solid var(--corail); border-radius: 0 !important; }
+.ligne-prevue { stroke: var(--corail); stroke-width: 3; stroke-linecap: round; }
+.graphique-cycle { max-width: 720px; }
+.cycle-semaines { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; margin-bottom: 6px; }
+.cycle-semaines label { display: flex; flex-direction: column; gap: 3px; font-size: 0.8rem; color: var(--texte-doux); }
+.cycle-semaines input { min-height: 40px; border: 1px solid var(--bord); border-radius: 8px; background: var(--champ); color: var(--texte); font: inherit; padding: 0 8px; }
+.lignes-cle { display: flex; flex-direction: column; }
+.lignes-cle > div { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--separateur); font-size: 0.92rem; }
+.colonnes-saison { display: grid; gap: 14px; }
+@media (min-width: 1100px) { .colonnes-saison { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; } }
+.ligne-cycle { margin: 0 0 8px; }

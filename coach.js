@@ -14,7 +14,7 @@
 
 const ONGLETS_COACH = [
   ["c-aujourdhui", "👥 Équipe"], ["c-semaine", "📅 Semaine"], ["c-forme", "💪 Forme du groupe"], ["c-equipe", "📋 Tableau des exos"],
-  ["c-classements", "🏆 Classements"], ["c-pelz", "🏌️ Pelz"], ["c-matchs", "⚔️ Matchs"], ["c-competitions", "🏆 Compétitions"], ["c-prepa", "🏋️ Prépa du groupe"],
+  ["c-classements", "🏆 Classements"], ["c-pelz", "🏌️ Pelz"], ["c-saison", "🗓️ Saison"], ["c-matchs", "⚔️ Matchs"], ["c-competitions", "🏆 Compétitions"], ["c-prepa", "🏋️ Prépa du groupe"],
   ["c-joueur", "👤 Joueur"], ["c-distances", "🎯 Distances"], ["c-verifier", "⚠️ À vérifier"],
   ["c-calendrier", "🗓️ Calendrier"], ["c-seuils", "🎚️ Seuils et groupes"], ["c-gestion", "⚙️ Défis et rapports"],
 ];
@@ -30,7 +30,7 @@ const ONGLETS_COACH = [
 const SECTIONS_COACH = [
   ["c-aujourdhui", "👥 Équipe", ["c-aujourdhui"]],
   ["s-joueur", "👤 Joueurs", ["c-joueur"]],
-  ["s-groupe", "📊 Groupe", ["c-semaine", "c-equipe", "c-classements", "c-pelz", "c-matchs", "c-competitions", "c-distances", "c-forme", "c-prepa"]],
+  ["s-groupe", "📊 Groupe", ["c-saison", "c-semaine", "c-equipe", "c-classements", "c-pelz", "c-matchs", "c-competitions", "c-distances", "c-forme", "c-prepa"]],
   ["s-gestion", "⚙️ Réglages", ["c-seuils", "c-verifier", "c-calendrier", "c-gestion"]],
 ];
 const sectionDe = (id) => SECTIONS_COACH.find(([, , vues]) => vues.includes(id)) || SECTIONS_COACH[0];
@@ -630,6 +630,7 @@ function vueCoachAujourdhui() {
     t.forme && t.forme.golfMin ? `golf ${texteDuree(t.forme.golfMin)}` : "", t.matchs.length ? "match" : ""].filter(Boolean).join(" · ");
   const prochain = evenements[0];
   return `<p class="bloc-info date-du-jour">${echapper(dateLongueCoach(auj))}</p>
+    ${ligneCycleEquipe()}
     <div class="kpis kpis-6">
       ${kpi("Forme remplie", formesOk ? `${lignes.length - sansForme.length} / ${lignes.length}` : "…", formesOk && sansForme.length ? `manquent : ${sansForme.slice(0, 3).map((l) => echapper(l.x.j.prenom)).join(", ")}${sansForme.length > 3 ? "…" : ""}` : "questionnaires du matin")}
       ${kpi("À surveiller", formesOk ? aSurveiller.length : "…", formesOk ? `${aSurveiller.filter((l) => l.signaux.some((s) => s.code === "rouge")).length} avec du rouge` : "chargement")}

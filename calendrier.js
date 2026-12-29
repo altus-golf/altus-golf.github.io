@@ -454,3 +454,284 @@ function blocCompetitionsJoueur(prenom) {
         <td>${echapper(r.note) || "—"}</td></tr>`; }).join("")}</tbody></table></div>`;
 }
 
+
+/* ---------- 🗓️ Saison et cycles (Version 2, étape 6, 29/12/2026, maquette « Saison » validée) ----------
+   📊 Groupe › 🗓️ Saison : la frise de la saison (cycles construits en marine, emplacements libres
+   en pointillés, compétitions du calendrier en losanges corail), puis un cycle se construit en le
+   touchant : nom, dates, objectif, priorités, charge prévue semaine par semaine (UA), tests prévus.
+   Les compétitions de la période viennent seules du calendrier. Un seul plan pour tout le groupe
+   (pas de planification par groupe, choix du coach du 18/12/2026).
+   En ligne : groupes/ALTUS/saison/<saison> {maj, cycles: [{id, nom, debut, fin, objectif,
+   priorites, charges, tests}]} — COACHS SEULEMENT (règle « saison » à recoller).
+   Charge réalisée = médiane des charges de la semaine des joueurs qui ont répondu au moins
+   CYCLE_MIN_REPONSES jours (forme.js), comparée à la charge prévue : repère, pas de couleur d'alerte. */
+const MAX_CYCLES = 12;
+const MAX_SEMAINES_CYCLE = 26;
+const CYCLE_MIN_REPONSES = 4;
+const PRIORITES_CYCLE = [["grand-jeu", "Grand jeu"], ["petit-jeu", "Petit jeu"], ["putting", "Putting"], ["physique", "Physique"], ["mental", "Mental"]];
+const TESTS_CYCLE = [["pelz", "Pelz"], ["test-center", "Test Center"], ["mesures", "Mesures des 3 mois"], ["1rm", "1RM"]];
+// Saison = 12 mois à partir de DEBUT_SAISON (classeur.js, à changer à chaque saison)
+const FIN_SAISON = () => dateEnTexte(ajouterJours(new Date(Number(DEBUT_SAISON.slice(0, 4)) + 1, Number(DEBUT_SAISON.slice(5, 7)) - 1, Number(DEBUT_SAISON.slice(8, 10))), -1));
+const nomSaison = () => `${DEBUT_SAISON.slice(0, 4)}-${Number(DEBUT_SAISON.slice(0, 4)) + 1}`;
+let cyclesCoach = null;          // null = pas encore lu ; { cycles } ou { erreur: true }
+let cyclesChargement = false;
+let brouillonCycle = null;       // cycle en cours de construction (formulaire ouvert)
+let messageCycle = "";
+
+function normaliserCycles(data) {
+  const texte = (v, n) => (typeof v === "string" ? v.trim().slice(0, n) : "");
+  const ok = (v) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+  const ids = (l, liste) => (Array.isArray(l) ? l : []).filter((x) => liste.some(([k]) => k === x));
+  const cycles = (data && Array.isArray(data.cycles) ? data.cycles : []).filter((c) => c && ok(c.debut) && ok(c.fin) && c.debut <= c.fin)
+    .slice(0, MAX_CYCLES).map((c, i) => ({
+      id: texte(c.id, 20) || `c${i + 1}`, nom: texte(c.nom, 40) || `Cycle ${i + 1}`, debut: c.debut, fin: c.fin,
+      objectif: texte(c.objectif, 300), priorites: ids(c.priorites, PRIORITES_CYCLE), tests: ids(c.tests, TESTS_CYCLE),
+      charges: (Array.isArray(c.charges) ? c.charges : []).slice(0, MAX_SEMAINES_CYCLE).map((v) => (Number.isInteger(v) && v >= 0 && v <= 20000 ? v : null)),
+    })).sort((a, b) => a.debut.localeCompare(b.debut));
+  return { cycles };
+}
+async function chargerCycles() {
+  if (cyclesChargement) return;
+  cyclesChargement = true;
+  let res;
+  if (modeDemo()) res = normaliserCycles(baseDemo().saison || cyclesDemo());
+  else if (await demarrerFirebase()) {
+    try {
+      const doc = await groupeCoach(codeCoach()).collection("saison").doc(nomSaison()).get();
+      res = normaliserCycles(doc.exists ? doc.data() : null);
+    } catch (e) { res = { erreur: true }; }
+  } else res = { erreur: true };
+  cyclesCoach = res;
+  cyclesChargement = false;
+  afficherVue();
+}
+async function ecrireCycles(cycles) {
+  const enLigne = { maj: dateEnTexte(new Date()), cycles: normaliserCycles({ cycles }).cycles };
+  if (modeDemo()) { const db = baseDemo(); db.saison = enLigne; ecrireStockage("demo", db); }
+  else {
+    try { await groupeCoach(codeCoach()).collection("saison").doc(nomSaison()).set(enLigne); }
+    catch (e) { return "Enregistrement refusé : colle d'abord le bloc « saison » des règles Firestore (outils/regles-firestore.txt) dans la console Firebase."; }
+  }
+  cyclesCoach = normaliserCycles(enLigne);
+  return "";
+}
+// Démo : le cycle 1 (début de saison → 20 décembre) est construit, le reste est à construire
+function cyclesDemo() {
+  return { cycles: [{ id: "c1", nom: "Cycle 1 · Fondations", debut: DEBUT_SAISON, fin: "2026-12-20", objectif: "Remettre les bases du petit jeu et installer la prépa.",
+    priorites: ["petit-jeu", "putting", "physique"], tests: ["pelz", "mesures"], charges: [1500, 1600, 1700, 1800, 1600, 1900, 1700] }] };
+}
+// Lundis des semaines d'un cycle (semaine 1 = celle qui contient le début)
+function semainesDuCycle(c) {
+  const l = [];
+  for (let d = lundiDe(texteEnDate(c.debut)); d <= c.fin && l.length < MAX_SEMAINES_CYCLE; d = dateEnTexte(ajouterJours(texteEnDate(d), 7))) l.push(d);
+  return l;
+}
+const cycleDuJour = (d = dateEnTexte(new Date())) => ((cyclesCoach && cyclesCoach.cycles) || []).find((c) => c.debut <= d && d <= c.fin) || null;
+const medianeDe = (l) => { if (!l.length) return null; const s = [...l].sort((a, b) => a - b); const m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+// Charge réalisée de la semaine (lundi) : médiane des joueurs qui ont répondu au moins CYCLE_MIN_REPONSES jours
+function chargeRealiseeGroupe(lundi) {
+  if (!formesCoach || formesCoach.erreur) return null;
+  const dimanche = dateEnTexte(ajouterJours(texteEnDate(lundi), 6));
+  if (lundi > dateEnTexte(ajouterJours(new Date(), -1))) return null;
+  const totaux = joueursForme().map((j) => {
+    const jours = joursCharge(formeDe(j).reponses, lundi).filter((x) => x.d <= dimanche && x.rep);   // forme.js
+    return jours.length >= CYCLE_MIN_REPONSES ? jours.reduce((t, x) => t + x.golf + x.prepa, 0) : null;
+  }).filter((v) => v !== null);
+  return totaux.length ? { mediane: Math.round(medianeDe(totaux)), n: totaux.length } : null;
+}
+
+// La frise de la saison (12 mois)
+function friseSaison(cycles) {
+  const debut = texteEnDate(DEBUT_SAISON), fin = texteEnDate(FIN_SAISON());
+  const total = (fin - debut) / 864e5 + 1;
+  const pos = (d) => Math.max(0, Math.min(100, ((texteEnDate(d) - debut) / 864e5) / total * 100));
+  const larg = (a, b) => Math.max(1.2, pos(dateEnTexte(ajouterJours(texteEnDate(b), 1))) - pos(a));
+  // Emplacements libres : trous de plus de 7 jours entre les cycles (et jusqu'à la fin de saison)
+  const libres = [];
+  let curseur = DEBUT_SAISON;
+  cycles.forEach((c) => { if ((texteEnDate(c.debut) - texteEnDate(curseur)) / 864e5 > 7) libres.push([curseur, dateEnTexte(ajouterJours(texteEnDate(c.debut), -1))]); if (c.fin >= curseur) curseur = dateEnTexte(ajouterJours(texteEnDate(c.fin), 1)); });
+  if ((fin - texteEnDate(curseur)) / 864e5 > 7) libres.push([curseur, FIN_SAISON()]);
+  const auj = dateEnTexte(new Date());
+  const mois = [];
+  for (let m = new Date(debut.getFullYear(), debut.getMonth(), 1); m <= fin; m = new Date(m.getFullYear(), m.getMonth() + 1, 1)) {
+    const d = dateEnTexte(m < debut ? debut : m);
+    const nom = m.toLocaleDateString("fr-FR", { month: "short" });
+    mois.push(`<span class="frise-mois" style="left:${pos(d)}%">${echapper(nom.charAt(0).toUpperCase() + nom.slice(1))}</span>`);
+  }
+  const compets = ((groupeDonnees && groupeDonnees.calendrier) || []).filter((e) => e.type === "competition" && e.debut >= DEBUT_SAISON && e.debut <= FIN_SAISON());
+  return `<div class="tableau-defilant"><div class="frise-saison">
+    <div class="frise-mois-ligne">${mois.join("")}</div>
+    <div class="frise-piste">
+      ${cycles.map((c) => `<button type="button" class="frise-cycle ${c.debut <= auj && auj <= c.fin ? "frise-en-cours" : ""}" data-a="cycle-ouvrir" data-id="${echapper(c.id)}" style="left:${pos(c.debut)}%;width:${larg(c.debut, c.fin)}%" title="${echapper(`${c.nom} · ${dateLisible(c.debut)} → ${dateLisible(c.fin)}`)}">
+        <strong>${echapper(c.nom)}</strong><small>${c.debut <= auj && auj <= c.fin ? "en cours · " : ""}${echapper(dateLisible(c.debut))} → ${echapper(dateLisible(c.fin))}</small></button>`).join("")}
+      ${libres.map(([a, b]) => `<button type="button" class="frise-libre" data-a="cycle-nouveau" data-debut="${a}" data-fin="${b}" style="left:${pos(a)}%;width:${larg(a, b)}%" title="${echapper(`À construire · ${dateLisible(a)} → ${dateLisible(b)}`)}"><small>à construire</small></button>`).join("")}
+    </div>
+    <div class="frise-compets">${compets.map((e) => `<span class="frise-compet" style="left:${pos(e.debut)}%" title="${echapper(`${e.titre} · ${datesEvenement(e)}`)}"></span>`).join("")}</div>
+    ${auj >= DEBUT_SAISON && auj <= FIN_SAISON() ? `<span class="frise-auj" style="left:${pos(auj)}%">▲ aujourd'hui</span>` : ""}
+  </div></div>
+  <div class="frise-legende"><span><i class="leg-cycle"></i>Cycle construit</span><span><i class="leg-libre"></i>Cycle à construire</span><span><i class="leg-compet"></i>Compétition du calendrier</span></div>`;
+}
+
+// Graphique : charge réalisée (barres marine, médiane des joueurs) et prévue (trait corail) par semaine
+function graphiquePrevuRealise(c) {
+  const sem = semainesDuCycle(c);
+  const points = sem.map((lundi, i) => ({ lundi, prevue: c.charges[i] ?? null, realisee: chargeRealiseeGroupe(lundi) }));
+  const maxi = Math.max(1, ...points.map((p) => Math.max(p.prevue || 0, p.realisee ? p.realisee.mediane : 0))) * 1.15;
+  const L = 640, H = 200, BAS = 26, pas = L / points.length;
+  const y = (v) => H - BAS - (H - BAS - 8) * v / maxi;
+  let svg = points.map((p, i) => {
+    const x = i * pas + pas * 0.2, l = pas * 0.6;
+    const titre = `Semaine du ${dateLisible(p.lundi)} : ${p.realisee ? `${nombreUA(p.realisee.mediane)} UA réalisés (médiane de ${p.realisee.n} joueurs)` : "pas encore de réalisé"}${p.prevue !== null ? ` · ${nombreUA(p.prevue)} UA prévus` : ""}`;
+    return `${p.realisee ? `<rect x="${x}" y="${y(p.realisee.mediane)}" width="${l}" height="${H - BAS - y(p.realisee.mediane)}" rx="4" class="moi-barre"><title>${echapper(titre)}</title></rect>`
+      : `<rect x="${x}" y="${H - BAS - 2}" width="${l}" height="2" class="ch-vide"><title>${echapper(titre)}</title></rect>`}
+      ${p.prevue !== null ? `<line x1="${i * pas + 4}" x2="${(i + 1) * pas - 4}" y1="${y(p.prevue)}" y2="${y(p.prevue)}" class="ligne-prevue"><title>${echapper(titre)}</title></line>` : ""}
+      <text x="${i * pas + pas / 2}" y="${H - 8}" text-anchor="middle" class="ch-axe">S${i + 1}</text>`;
+  }).join("");
+  const derniere = [...points].reverse().find((p) => p.realisee && p.prevue);
+  const phrase = derniere ? `Semaine du ${dateLisible(derniere.lundi)} : <strong>${nombreUA(derniere.realisee.mediane)} UA réalisés pour ${nombreUA(derniere.prevue)} prévus (${derniere.realisee.mediane >= derniere.prevue ? "+" : "−"} ${Math.abs(Math.round((derniere.realisee.mediane - derniere.prevue) / derniere.prevue * 100))} %)</strong>.` : "Pas encore de semaine à comparer.";
+  return `<div class="frise-legende"><span><i class="leg-cycle"></i>Réalisée (médiane des joueurs)</span><span><i class="leg-prevue"></i>Prévue dans le cycle</span></div>
+    <svg class="graphique-moi graphique-cycle" viewBox="0 0 ${L} ${H}" role="img" aria-label="Charge prévue et réalisée par semaine">${svg}</svg>
+    <p class="petit">${phrase} Réalisée = médiane des joueurs qui ont rempli au moins ${CYCLE_MIN_REPONSES} questionnaires dans la semaine (minutes × RPE, golf + prépa).</p>`;
+}
+
+// Carte « Semaine en cours »
+function blocSemaineEnCours(cycles) {
+  const auj = dateEnTexte(new Date()), lundi = lundiDe(), dimanche = dateEnTexte(ajouterJours(texteEnDate(lundi), 6));
+  const c = cycleDuJour(auj);
+  const lignes = [];
+  if (c) {
+    const sem = semainesDuCycle(c), i = sem.indexOf(lundi);
+    lignes.push(["Cycle", `${c.nom} · semaine ${i + 1} sur ${sem.length}`]);
+    if (c.charges[i] != null) lignes.push(["Charge prévue", `${nombreUA(c.charges[i])} UA`]);
+    if (c.priorites.length) lignes.push(["Priorités", c.priorites.map((p) => PRIORITES_CYCLE.find(([k]) => k === p)[1]).join(", ")]);
+    if (c.tests.length) lignes.push(["Tests du cycle", c.tests.map((p) => TESTS_CYCLE.find(([k]) => k === p)[1]).join(", ")]);
+  } else lignes.push(["Cycle", "Aucun cycle construit pour cette semaine"]);
+  const compets = evenementsEntre(lundi, dimanche).filter((e) => e.type === "competition");
+  lignes.push(["Compétition", compets.length ? compets.map((e) => `${e.titre} (${datesEvenement(e)})`).join(" · ") : "aucune cette semaine"]);
+  if (typeof semaineProgramme === "function") lignes.push(["Prépa", `Semaine ${semaineProgramme()} du programme`]);   // prepa.js
+  return `<section class="bloc pr-bloc"><h2 class="bloc-titre">Semaine en cours</h2>
+    <div class="lignes-cle">${lignes.map(([a, b]) => `<div><strong>${echapper(a)}</strong><span>${echapper(b)}</span></div>`).join("")}</div></section>`;
+}
+// Une ligne pour 👥 Équipe
+function ligneCycleEquipe() {
+  if (!cyclesCoach) { Promise.resolve().then(chargerCycles); return ""; }
+  const c = cycleDuJour();
+  if (!c) return "";
+  const sem = semainesDuCycle(c), i = sem.indexOf(lundiDe());
+  return `<p class="petit ligne-cycle">🗓️ <strong>${echapper(c.nom)}</strong> · semaine ${i + 1} sur ${sem.length}${c.charges[i] != null ? ` · charge prévue ${nombreUA(c.charges[i])} UA` : ""}
+    <button type="button" class="lien-bouton" data-a="coach-onglet" data-onglet="c-saison">Voir la saison</button></p>`;
+}
+
+// Formulaire du cycle (nouveau ou modifié)
+function nouveauCycle(debut, fin) {
+  const cycles = (cyclesCoach && cyclesCoach.cycles) || [];
+  const d = debut || (cycles.length ? dateEnTexte(ajouterJours(texteEnDate(cycles[cycles.length - 1].fin), 1)) : DEBUT_SAISON);
+  // 6 semaines proposées par défaut (sans dépasser l'emplacement libre choisi)
+  const sixSemaines = dateEnTexte(ajouterJours(texteEnDate(d), 6 * 7 - 1));
+  return { id: null, nom: `Cycle ${cycles.length + 1}`, debut: d, fin: fin && fin < sixSemaines ? fin : sixSemaines, objectif: "", priorites: [], tests: [], charges: [] };
+}
+function formulaireCycle(cycles) {
+  const b = brouillonCycle;
+  const sem = semainesDuCycle(b);
+  const puces = (cle, liste) => `<div class="filtres">${liste.map(([k, n]) => `<button type="button" class="filtre ${b[cle].includes(k) ? "actif" : ""}" data-a="cycle-puce" data-cle="${cle}" data-v="${k}">${echapper(n)}</button>`).join("")}</div>`;
+  const compets = ((groupeDonnees && groupeDonnees.calendrier) || []).filter((e) => e.type === "competition" && e.fin >= b.debut && e.debut <= b.fin);
+  const precedent = cycles.filter((c) => c.id !== b.id && c.debut < b.debut).pop();
+  return `<section class="bloc pr-bloc bloc-cycle">
+    <h2 class="bloc-titre">${b.id ? `✏️ ${echapper(b.nom)}` : "➕ Construire un cycle"}</h2>
+    <div class="prepa-saisie cal-saisie">
+      <label class="prepa-champ prepa-champ-large"><span>Nom du cycle</span><input class="cycle-champ" data-cle="nom" maxlength="40" value="${echapper(b.nom)}"></label>
+      <label class="prepa-champ"><span>Du</span><input class="cycle-champ" data-cle="debut" type="date" value="${b.debut}"></label>
+      <label class="prepa-champ"><span>Au</span><input class="cycle-champ" data-cle="fin" type="date" value="${b.fin}"></label>
+    </div>
+    <label class="prepa-champ prepa-champ-large"><span>Objectif du cycle</span><textarea class="cycle-champ forme-commentaire" data-cle="objectif" rows="2" maxlength="300">${echapper(b.objectif)}</textarea></label>
+    <p class="petit"><strong>Priorités</strong></p>${puces("priorites", PRIORITES_CYCLE)}
+    <p class="petit"><strong>Charge prévue par semaine (UA, facultatif)</strong> · ${sem.length} semaine${sem.length > 1 ? "s" : ""}</p>
+    <div class="cycle-semaines">${sem.map((l, i) => `<label><span>S${i + 1} <small>${echapper(dateLisible(l))}</small></span><input class="cycle-charge" data-i="${i}" inputmode="numeric" maxlength="5" value="${b.charges[i] ?? ""}"></label>`).join("")}</div>
+    <p class="petit"><strong>Tests prévus</strong></p>${puces("tests", TESTS_CYCLE)}
+    <p class="petit"><strong>Compétitions de la période</strong> (du calendrier) : ${compets.length ? compets.map((e) => `${echapper(e.titre)} (${echapper(datesEvenement(e))})`).join(" · ") : "aucune"}</p>
+    ${messageCycle ? `<p class="${messageCycle.startsWith("✅") ? "bloc-info" : "erreur"}">${echapper(messageCycle)}</p>` : ""}
+    <div class="cal-actions">
+      <button type="button" class="bouton principal action-corail" data-a="cycle-enregistrer">Enregistrer le cycle</button>
+      ${precedent && !b.id ? `<button type="button" class="bouton" data-a="cycle-partir" data-id="${echapper(precedent.id)}">Partir de « ${echapper(precedent.nom)} »</button>` : ""}
+      <button type="button" class="bouton" data-a="cycle-fermer">Fermer</button>
+      ${b.id ? `<button type="button" class="bouton danger" data-a="cycle-supprimer">🗑 Supprimer</button>` : ""}
+    </div>
+  </section>`;
+}
+
+function vueCoachSaison() {
+  if (!cyclesCoach) { Promise.resolve().then(chargerCycles); return `<p class="petit">⏳ Lecture de la saison…</p>`; }
+  if (!formesCoach) Promise.resolve().then(chargerFormesCoach);   // forme.js (charge réalisée)
+  if (cyclesCoach.erreur) return `<section class="bloc pr-bloc"><h2 class="bloc-titre">🗓️ Saison ${nomSaison()}</h2>
+    <p class="erreur">La saison n'a pas pu être lue : colle d'abord le bloc « saison » des règles Firestore (outils/regles-firestore.txt) dans la console Firebase.</p></section>`;
+  const cycles = cyclesCoach.cycles;
+  const enCours = cycleDuJour();
+  const cycleGraphe = (brouillonCycle && brouillonCycle.id && cycles.find((c) => c.id === brouillonCycle.id)) || enCours || cycles[cycles.length - 1];
+  return `<section class="bloc pr-bloc">
+      <div class="entete-bloc"><h2 class="bloc-titre">🗓️ Les cycles de la saison ${nomSaison()}</h2>
+        ${cycles.length < MAX_CYCLES ? `<button type="button" class="bouton" data-a="cycle-nouveau">+ Ajouter un cycle</button>` : ""}</div>
+      ${friseSaison(cycles)}
+      <p class="petit">Un cycle se construit en le touchant : dates, objectif, priorités, charge prévue semaine par semaine, tests. Les compétitions viennent du calendrier. Le nombre et la durée des cycles sont libres : ceux en pointillés sont des emplacements vides.</p>
+    </section>
+    ${brouillonCycle ? formulaireCycle(cycles) : ""}
+    ${messageCycle && !brouillonCycle ? `<p class="bloc-info">${echapper(messageCycle)}</p>` : ""}
+    <div class="colonnes-saison">
+      ${cycleGraphe ? `<section class="bloc pr-bloc"><h2 class="bloc-titre">Charge prévue et réalisée · ${echapper(cycleGraphe.nom)}</h2>
+        ${formesCoach ? (formesCoach.erreur ? `<p class="petit">Questionnaires de forme illisibles.</p>` : graphiquePrevuRealise(cycleGraphe)) : `<p class="petit">⏳ Lecture des questionnaires…</p>`}</section>` : ""}
+      ${blocSemaineEnCours(cycles)}
+    </div>`;
+}
+
+// Saisie du formulaire : on garde ce qui est tapé
+document.addEventListener("input", (e) => {
+  if (!brouillonCycle || !e.target.classList) return;
+  if (e.target.classList.contains("cycle-champ")) brouillonCycle[e.target.dataset.cle] = e.target.value;
+  if (e.target.classList.contains("cycle-charge")) brouillonCycle.charges[Number(e.target.dataset.i)] = e.target.value;
+});
+document.addEventListener("change", (e) => {
+  // Nouvelles dates = nouveau nombre de semaines : on redessine
+  if (brouillonCycle && e.target.classList && e.target.classList.contains("cycle-champ") && (e.target.dataset.cle === "debut" || e.target.dataset.cle === "fin")) afficherVue();
+});
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-a^='cycle-']");
+  if (!b) return;
+  const a = b.dataset.a, cycles = (cyclesCoach && cyclesCoach.cycles) || [];
+  if (a === "cycle-nouveau") { messageCycle = ""; brouillonCycle = nouveauCycle(b.dataset.debut, b.dataset.fin); return afficherVue(); }
+  if (a === "cycle-ouvrir") { messageCycle = ""; const c = cycles.find((x) => x.id === b.dataset.id); if (c) brouillonCycle = JSON.parse(JSON.stringify(c)); return afficherVue(); }
+  if (a === "cycle-fermer") { brouillonCycle = null; messageCycle = ""; return afficherVue(); }
+  if (a === "cycle-puce") {
+    const l = brouillonCycle[b.dataset.cle];
+    brouillonCycle[b.dataset.cle] = l.includes(b.dataset.v) ? l.filter((x) => x !== b.dataset.v) : [...l, b.dataset.v];
+    return afficherVue();
+  }
+  if (a === "cycle-partir") {
+    const c = cycles.find((x) => x.id === b.dataset.id);
+    if (c) Object.assign(brouillonCycle, { objectif: c.objectif, priorites: [...c.priorites], tests: [...c.tests], charges: [...c.charges] });
+    return afficherVue();
+  }
+  if (a === "cycle-supprimer") {
+    if (!(await demanderConfirmation(`Supprimer « ${brouillonCycle.nom} » ? Les compétitions du calendrier ne sont pas touchées.`))) return;
+    messageCycle = (await ecrireCycles(cycles.filter((c) => c.id !== brouillonCycle.id))) || "✅ Cycle supprimé.";
+    if (messageCycle.startsWith("✅")) brouillonCycle = null;
+    return afficherVue();
+  }
+  if (a === "cycle-enregistrer") {
+    const c = brouillonCycle;
+    const charges = semainesDuCycle(c).map((_, i) => { const v = String(c.charges[i] ?? "").trim(); return v === "" ? null : Number(v); });
+    const autres = cycles.filter((x) => x.id !== c.id);
+    const chevauche = autres.find((x) => x.debut <= c.fin && c.debut <= x.fin);
+    if (!c.nom.trim()) messageCycle = "Donne un nom au cycle.";
+    else if (!(c.debut && c.fin && c.debut <= c.fin)) messageCycle = "La fin du cycle doit être après son début.";
+    else if (semainesDuCycle(c).length >= MAX_SEMAINES_CYCLE && dateEnTexte(ajouterJours(texteEnDate(semainesDuCycle(c).pop()), 6)) < c.fin) messageCycle = `Un cycle dure au plus ${MAX_SEMAINES_CYCLE} semaines.`;
+    else if (chevauche) messageCycle = `Ce cycle chevauche « ${chevauche.nom} » (${dateLisible(chevauche.debut)} → ${dateLisible(chevauche.fin)}).`;
+    else if (charges.some((v) => v !== null && !(Number.isInteger(v) && v >= 0 && v <= 20000))) messageCycle = "Charge prévue : un nombre entier d'UA par semaine (0 à 20 000).";
+    else if (!c.id && cycles.length >= MAX_CYCLES) messageCycle = `${MAX_CYCLES} cycles au plus par saison.`;
+    else {
+      const cycle = { ...c, id: c.id || `c${Date.now().toString(36)}`, nom: c.nom.trim(), objectif: c.objectif.trim(), charges };
+      const erreur = await ecrireCycles([...autres, cycle]);
+      messageCycle = erreur || `✅ « ${cycle.nom} » enregistré.`;
+      if (!erreur) brouillonCycle = null;
+    }
+    return afficherVue();
+  }
+});
