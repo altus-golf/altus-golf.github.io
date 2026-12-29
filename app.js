@@ -861,7 +861,7 @@ function vueCoach() {
   html += sousOngletsCoach();   // coach.js : rubriques de l'entrée choisie
   const vuesCoach = { "c-aujourdhui": vueCoachAujourdhui, "c-semaine": vueCoachSemaine, "c-equipe": vueCoachEquipe, "c-classements": vueCoachClassements,
     "c-pelz": vueCoachPelz, "c-distances": vueCoachDistances, "c-verifier": vueCoachVerifier,
-    "c-forme": vueCoachForme, "c-prepa": vueCoachPrepa, "c-calendrier": vueCoachCalendrier, "c-competitions": vueCoachCompetitions, "c-saison": vueCoachSaison, "c-seuils": vueCoachSeuils, "c-matchs": vueCoachMatchs };   // forme.js / prepa.js / calendrier.js / match.js
+    "c-forme": vueCoachForme, "c-prepa": vueCoachPrepa, "c-calendrier": vueCoachCalendrier, "c-competitions": vueCoachCompetitions, "c-sport": vueCoachSportEtudes, "c-saison": vueCoachSaison, "c-seuils": vueCoachSeuils, "c-matchs": vueCoachMatchs };   // forme.js / prepa.js / calendrier.js / match.js
   if (vuesCoach[ongletCoach]) return html + vuesCoach[ongletCoach]();
   if (ongletCoach === "c-gestion") return html + vueCoachGestion();
   return html + vueCoachJoueur();
@@ -1003,12 +1003,12 @@ function vueCoachJoueur() {
           (bloc || `<p class="petit">Aucun résultat saisi pour ${echapper(j.prenom)}.</p>`)
           + `<button type="button" class="bouton" data-a="coach-onglet" data-onglet="c-competitions">Saisir dans Groupe › Compétitions</button>`);
       })()
-      + SECTION_A_VENIR("🎯 Objectifs et observations du coach", "Objectif du cycle, ce qui a été travaillé en séance, à continuer / à changer. Repris dans le bulletin mensuel.")
-      + SECTION_A_VENIR("📋 Assiduité", "Présences, retards, heures individuelles de la semaine. Repris dans le bulletin mensuel."),
+      + resumeSportEtudes(j),   // joueurs.js : objectifs, assiduité, bulletin (Version 2, étape 7)
     jour: () => sectionCarnetJoueur(j),
     golf: () => sectionFiche("jeu", "⛳ Petit jeu, putting et Test Center", `${Object.values(j.exos).reduce((t, e) => t + e.n, 0)} scores cette année`, blocTableauJoueur(j) + blocDistances(j) + blocRecords(j.hist, `📈 Progrès de ${echapper(j.prenom)}`, { coach: true })) + sectionLaddersJoueur(j) + sectionDetailTCJoueur(j) + sectionMatchsJoueur(j),
     forme: () => sectionFormeJoueur(j),
     physique: () => sectionPrepaJoueur(j) + sectionMesuresJoueur(j),
+    sport: () => sectionSportEtudesJoueur(j),   // joueurs.js
     notes: () => sectionFiche("consignes", "⭐ Exos donnés et message", `${c.exos.length} exo${c.exos.length > 1 ? "s" : ""} donné${c.exos.length > 1 ? "s" : ""}${c.ressentis.length ? ` · ${c.ressentis.length} ressenti${c.ressentis.length > 1 ? "s" : ""}` : ""}`, `
     <section class="bloc pr-bloc consignes-admin">
       <h2 class="bloc-titre">⭐ Exos pour ${echapper(j.prenom)}</h2>
